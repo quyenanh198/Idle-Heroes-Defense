@@ -1,0 +1,10 @@
+{
+  "name": "idle-heroes-defense",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "check": "node --check server.mjs && node --check assets/js/config.js && node --check assets/js/entities.js && node --check assets/js/game.js"
+  }
+}

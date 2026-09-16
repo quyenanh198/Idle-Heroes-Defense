@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="theme-color" content="#070b16">
+  <meta name="description" content="Idle Heroes Defense — webgame phòng thủ responsive.">
+  <title>Idle Heroes Defense</title>
+  <link rel="icon" href="assets/icons/shield.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/game.css">
+</head>
+<body>
+  <div id="gameApp" class="game-app">
+    <header class="topbar">
+      <div class="brand"><img src="assets/icons/shield.svg" alt=""><div><strong>IDLE HEROES</strong><span>DEFENSE</span></div></div>
+      <div class="stage"><small>ẢI HIỆN TẠI</small><strong id="stageLabel">Rừng Bóng Tối · 1</strong></div>
+      <div class="wallet"><span class="coin"></span><strong id="goldLabel">240</strong></div>
+    </header>
+
+    <main class="game-grid">
+      <section class="battle-shell" aria-label="Chiến trường">
+        <canvas id="gameCanvas" aria-label="Chiến trường Idle Heroes Defense"></canvas>
+        <div class="wave-hud">
+          <div><span>ĐỢT <b id="waveLabel">1</b></span><small id="enemyLabel">Sẵn sàng</small></div>
+          <div class="progress"><i id="waveProgress"></i></div>
+          <strong id="timerLabel">00:00</strong>
+        </div>
+        <div class="gate-hud"><span>CỔNG</span><div><i id="gateHealth"></i></div><b id="gateLabel">1000 / 1000</b></div>
+        <div class="battle-actions">
+          <button id="pauseButton" class="circle" aria-label="Tạm dừng">Ⅱ</button>
+          <button id="speedButton" class="circle speed" aria-label="Tốc độ">×1</button>
+          <div class="abilities">
+            <button class="ability" id="meteorButton" aria-label="Mưa thiên thạch"><img src="assets/icons/meteor.svg" alt=""><span>1</span><i id="meteorCooldown"></i></button>
+            <button class="ability shield" id="shieldButton" aria-label="Khiên thần"><img src="assets/icons/shield.svg" alt=""><span>2</span><i id="shieldCooldown"></i></button>
+          </div>
+          <button id="waveButton" class="wave-button"><small>BẮT ĐẦU</small><strong>ĐỢT 1</strong></button>
+        </div>
+        <div id="message" class="message" role="status" aria-live="polite"></div>
+        <div id="resultModal" class="modal" hidden>
+          <div class="modal-card"><span id="resultBadge">★</span><h2 id="resultTitle">Chiến thắng</h2><p id="resultText"></p><button id="resultButton">TIẾP TỤC</button></div>
+        </div>
+      </section>
+
+      <aside class="hero-panel" aria-label="Thông tin anh hùng">
+        <div class="panel-title"><span>ANH HÙNG</span><small>Chạm để chọn</small></div>
+        <div id="heroRoster" class="hero-roster"></div>
+        <section id="heroDetails" class="hero-details">
+          <div class="selected-hero"><div id="detailIcon" class="hero-icon">⚔</div><div><small id="detailRole">CHIẾN BINH</small><h2 id="detailName">Aelric</h2><span id="detailLevel">Cấp 1</span></div></div>
+          <div class="stats"><div><span>SÁT THƯƠNG</span><b id="damageStat">24</b></div><div><span>TỐC ĐỘ</span><b id="speedStat">1.1s</b></div><div><span>TẦM ĐÁNH</span><b id="rangeStat">140</b></div></div>
+          <button id="upgradeButton" class="upgrade"><span>NÂNG CẤP</span><strong><i class="coin"></i><b id="upgradeCost">100</b></strong></button>
+        </section>
+        <div class="objective"><span>◆</span><p><strong>MỤC TIÊU</strong>Giữ cổng qua 5 đợt tấn công.</p></div>
+      </aside>
+    </main>
+  </div>
+  <script type="module" src="assets/js/game.js"></script>
+</body>
+</html>
