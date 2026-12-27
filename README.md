@@ -36,11 +36,11 @@ npm run build    # xuất dist/site/ (Cloudflare) và dist/cong-co-tich.html (1 
    npm run build
    ```
 
-2. Tạo database D1 và cập nhật `database_id` vào `cloud/wrangler.jsonc`:
+2. Database D1 `defense-db` đã có sẵn, mã nằm trong `cloud/wrangler.jsonc`. Chỉ khi dựng ở tài khoản khác mới cần tạo lại:
 
    ```bash
    npx wrangler d1 create defense-db
-   npx wrangler d1 execute defense-db --remote --file=cloud/schema.sql
+   npx wrangler d1 execute defense-db --remote --file=cloud/schema.sql -c cloud/wrangler.jsonc
    ```
 
 3. Deploy Worker (yêu cầu Worker `chat` cùng tài khoản Cloudflare để gắn Service Binding `CHAT`):
@@ -49,11 +49,9 @@ npm run build    # xuất dist/site/ (Cloudflare) và dist/cong-co-tich.html (1 
    npx wrangler deploy -c cloud/wrangler.jsonc
    ```
 
-4. **Lưu ý nhỏ ở repo `quyenanh198/Chat`** (`web/public/sw.js`): thêm `'/defense'` vào danh sách bỏ qua điều hướng để Service Worker gốc của Chat không ghi đè cache `/` khi người dùng mở `/defense/`:
+4. Repo `quyenanh198/Chat` có nút 🏰 mở game và `web/public/sw.js` bỏ qua `/defense`.
 
-   ```js
-   if (['/farm', '/mahjong', '/blockpuzzle', '/gunny', '/garden', '/worms', '/serpent', '/pond', '/defense'].some((prefix) => pathname.startsWith(prefix))) return;
-   ```
+Mỗi bản lưu trên đám mây ghi kèm mã của trình duyệt đã gửi. Nhờ đó game chỉ hỏi chọn bản lưu khi có máy khác chơi tiếp.
 
 ## Mã nguồn
 

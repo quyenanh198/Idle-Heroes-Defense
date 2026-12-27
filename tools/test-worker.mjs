@@ -1,6 +1,6 @@
 // Unit tests for cloud/worker.js using in-memory D1, CHAT binding, and ASSETS mocks.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import worker from '../cloud/worker.js';
 import * as G from '../js/sim.js';
@@ -24,7 +24,7 @@ function makeMockEnv(usersByCookie = {}) {
             },
             async run() {
               if (sql.includes('INSERT INTO saves')) {
-                const [user_id, username, display_name, avatar_at, save_json, rev, top_wave, told, updated_at] = args;
+                const [user_id, username, display_name, avatar_at, save_json, rev, top_wave, told, updated_at, device] = args;
                 rows.set(String(user_id), {
                   user_id: String(user_id),
                   username,
@@ -35,6 +35,7 @@ function makeMockEnv(usersByCookie = {}) {
                   top_wave,
                   told,
                   updated_at,
+                  device,
                 });
               }
               return { success: true };
@@ -99,6 +100,13 @@ await ok('redirects /defense to /defense/ with 301', async () => {
   const res = await worker.fetch(new Request('https://chat.lazybutts.com/defense?x=1'), env);
   assert.equal(res.status, 301);
   assert.equal(res.headers.get('location'), 'https://chat.lazybutts.com/defense/?x=1');
+});
+
+await ok('/defense/index.html leads to the game, not to Chat, and is not precached', async () => {
+  const res = await worker.fetch(new Request('https://chat.lazybutts.com/defense/index.html'), makeMockEnv(cookies));
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), 'https://chat.lazybutts.com/defense/');
+  assert(!readFileSync(resolve(root, 'sw.js'), 'utf8').includes("'./index.html'"));
 });
 
 await ok('strips /defense prefix when forwarding static assets', async () => {
@@ -170,7 +178,7 @@ await ok('save API enforces 401, 403 origin, 413 size, sanitizes, and locks rev 
         origin: 'https://chat.lazybutts.com',
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ save: dirtySave, baseRev: 0 }),
+      body: JSON.stringify({ save: dirtySave, baseRev: 0, device: 'phone' }),
     }),
     env,
   );
@@ -205,6 +213,8 @@ await ok('save API enforces 401, 403 origin, 413 size, sanitizes, and locks rev 
   assert.equal(stale.status, 409);
   const staleData = await stale.json();
   assert.equal(staleData.serverRev, 1);
+  assert.equal(staleData.serverDevice, 'phone');
+  assert.equal(gotData.device, 'phone');
   assert.equal(staleData.serverSave.wave, 42);
 });
 

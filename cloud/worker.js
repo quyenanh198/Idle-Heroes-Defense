@@ -30,9 +30,11 @@ function json(data, status = 200) {
 async function resolveUser(request, env) {
   const cookie = request.headers.get('cookie') || '';
   if (!cookie || !env?.CHAT) return null;
+  // Chat counts requests per client address; without it all players would share one allowance.
+  const ip = request.headers.get('cf-connecting-ip');
   try {
     const res = await env.CHAT.fetch('https://chat.lazybutts.com/api/me', {
-      headers: { cookie },
+      headers: ip ? { cookie, 'cf-connecting-ip': ip } : { cookie },
     });
     if (!res.ok) return null;
     const raw = await res.json();
@@ -71,7 +73,8 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === BASE_PATH) {
+    // Assets answers /index.html with a redirect to /, which on this host is Chat itself.
+    if (path === BASE_PATH || path === `${BASE_PATH}/index.html`) {
       return Response.redirect(`${url.origin}${BASE_PATH}/${url.search}`, 301);
     }
 
@@ -83,7 +86,7 @@ export default {
     if (path === `${BASE_PATH}/api/save` && request.method === 'GET') {
       const user = await resolveUser(request, env);
       if (!user) return json({ error: 'unauthorized' }, 401);
-      const row = await env.DB.prepare('SELECT save_json, rev, updated_at FROM saves WHERE user_id = ?')
+      const row = await env.DB.prepare('SELECT save_json, rev, updated_at, device FROM saves WHERE user_id = ?')
         .bind(user.id)
         .first();
       if (!row) return json({ save: null, rev: 0, updatedAt: null });
@@ -91,6 +94,7 @@ export default {
         save: JSON.parse(row.save_json),
         rev: Number(row.rev) || 0,
         updatedAt: Number(row.updated_at) || null,
+        device: row.device || '',
       });
     }
 
@@ -114,7 +118,7 @@ export default {
         return json({ error: 'invalid_save' }, 400);
       }
 
-      const existing = await env.DB.prepare('SELECT save_json, rev, updated_at FROM saves WHERE user_id = ?')
+      const existing = await env.DB.prepare('SELECT save_json, rev, updated_at, device FROM saves WHERE user_id = ?')
         .bind(user.id)
         .first();
       const baseRev = Number(body.baseRev ?? 0);
@@ -125,11 +129,13 @@ export default {
             serverSave: JSON.parse(existing.save_json),
             serverRev: Number(existing.rev),
             serverUpdatedAt: Number(existing.updated_at),
+            serverDevice: existing.device || '',
           },
           409,
         );
       }
 
+      const device = typeof body.device === 'string' ? body.device.slice(0, 40) : '';
       const clean = revive(migrate(body.save));
       const newRev = (existing ? Number(existing.rev) : 0) + 1;
       const updatedAt = Date.now();
@@ -137,8 +143,8 @@ export default {
       const saveJson = JSON.stringify(clean);
 
       await env.DB.prepare(
-        `INSERT INTO saves (user_id, username, display_name, avatar_at, save_json, rev, top_wave, told, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO saves (user_id, username, display_name, avatar_at, save_json, rev, top_wave, told, updated_at, device)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET
            username = excluded.username,
            display_name = excluded.display_name,
@@ -147,9 +153,10 @@ export default {
            rev = excluded.rev,
            top_wave = excluded.top_wave,
            told = excluded.told,
-           updated_at = excluded.updated_at`,
+           updated_at = excluded.updated_at,
+           device = excluded.device`,
       )
-        .bind(user.id, user.username, user.display_name, user.avatar_at, saveJson, newRev, clean.top, clean.told, updatedAt)
+        .bind(user.id, user.username, user.display_name, user.avatar_at, saveJson, newRev, clean.top, clean.told, updatedAt, device)
         .run();
 
       return json({ rev: newRev, updatedAt });

@@ -4,6 +4,7 @@ import * as G from './sim.js';
 import * as V from './scene.js';
 import * as A from './sound.js';
 import {
+  deviceId,
   loadLocal,
   saveLocal,
   clearLocal,
@@ -49,8 +50,10 @@ function save() {
   dirty = true;
 }
 
-function loadStateObject(raw, rev = 0) {
+/** Load a save. With `away`, the time since it was last played is paid out. */
+function loadStateObject(raw, rev = 0, away = false) {
   s = G.revive(raw);
+  const playedAt = s.last;
   s.rev = rev;
   cloudRev = rev;
   s.last = Date.now();
@@ -68,24 +71,34 @@ function loadStateObject(raw, rev = 0) {
   invalidateGate();
   saveLocal(s, currentUser?.id ?? null);
   refresh(true);
+  if (away) payAway(playedAt);
 }
 
-function promptConflict(serverSave, serverRev) {
+function payAway(playedAt) {
+  s.last = playedAt;
+  welcome();
+}
+
+function promptConflict(serverSave, serverRev, playedAt = 0) {
   if (conflictOpen || !serverSave) return;
   conflictOpen = true;
   openAccountChoice({
     title: 'Xung đột bản lưu',
+    onClose: () => {
+      conflictOpen = false; // closed without an answer: the next sync asks again
+    },
     text: `Máy này đang ở đợt ${s.top} (${s.told} lần kể). Đám mây đang ở đợt ${serverSave.top || 1} (${serverSave.told || 0} lần kể). Bạn muốn giữ bản nào?`,
     primaryLabel: `Giữ bản đám mây (đợt ${serverSave.top || 1})`,
     secondaryLabel: `Ghi đè bằng bản máy này (đợt ${s.top})`,
     onPrimary: () => {
       conflictOpen = false;
-      loadStateObject(serverSave, serverRev);
+      loadStateObject(serverSave, serverRev, true);
       toast('Đã tải bản lưu từ đám mây');
     },
     onSecondary: () => {
       conflictOpen = false;
       cloudRev = serverRev;
+      if (playedAt) payAway(playedAt);
       dirty = true;
       syncCloud({ force: true });
     },
@@ -102,6 +115,8 @@ async function syncCloud({ force = false, keepalive = false } = {}) {
       s.rev = cloudRev;
       dirty = false;
       saveLocal(s, currentUser.id);
+    } else if (res.status === 409 && res.serverDevice === deviceId()) {
+      cloudRev = res.serverRev ?? cloudRev; // our own earlier save, whose answer got lost: the next sync goes on from it
     } else if (res.status === 409 && res.serverSave) {
       promptConflict(res.serverSave, res.serverRev ?? cloudRev);
     }
@@ -113,26 +128,30 @@ async function syncCloud({ force = false, keepalive = false } = {}) {
 async function initCloud() {
   const user = await fetchMe();
   if (!user) return;
+  const cloud = await fetchCloudSave();
+  // Only now: an autosave during the request would put the guest's game under this account.
   currentUser = user;
   const userLocal = loadLocal(user.id);
-  const cloud = await fetchCloudSave();
 
   if (cloud?.save && userLocal) {
     const localRev = Number(userLocal.rev) || 0;
-    if (cloud.rev !== localRev) {
+    if (cloud.rev !== localRev && cloud.device !== deviceId()) {
       loadStateObject(userLocal, localRev);
-      promptConflict(cloud.save, cloud.rev);
+      promptConflict(cloud.save, cloud.rev, G.revive(userLocal).last);
       return;
     }
-    loadStateObject(cloud.save, cloud.rev);
+    // This device made the cloud copy, and has saved here every few seconds since: the local one is newer.
+    loadStateObject(userLocal, cloud.rev, true);
+    dirty = true;
+    await syncCloud({ force: true });
     return;
   }
   if (cloud?.save) {
-    loadStateObject(cloud.save, cloud.rev);
+    loadStateObject(cloud.save, cloud.rev, true);
     return;
   }
   if (userLocal) {
-    loadStateObject(userLocal, Number(userLocal.rev) || 0);
+    loadStateObject(userLocal, Number(userLocal.rev) || 0, true);
     dirty = true;
     await syncCloud({ force: true });
     return;

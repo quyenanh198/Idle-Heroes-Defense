@@ -51,6 +51,26 @@ ok('saveLocal does not mutate save.last when localStorage.setItem throws', () =>
   }
 });
 
+await (async () => {
+  const prev = globalThis.localStorage;
+  globalThis.localStorage = /** @type {any} */ ({ setItem() {} });
+  const seen = [];
+  const unsub = watchExternalSave((v) => seen.push(v));
+  const other = new BroadcastChannel('cong-co-tich-sync');
+  try {
+    saveLocal({ v: 1, gold: 1 });
+    await new Promise((r) => setTimeout(r, 60));
+    ok('a page does not take its own save for one from another tab', () => assert.deepEqual(seen, []));
+    other.postMessage({ key: STORAGE_KEY, payload: '{"v":1}', page: 'another tab' });
+    await new Promise((r) => setTimeout(r, 60));
+    ok('a save from another tab is still noticed', () => assert.deepEqual(seen, ['{"v":1}']));
+  } finally {
+    unsub();
+    other.close();
+    globalThis.localStorage = prev;
+  }
+})();
+
 ok('watchExternalSave filters STORAGE_KEY, ignores empty newValue, and unsubscribes', () => {
   const prevWindow = globalThis.window;
   const listeners = new Map();
@@ -83,3 +103,4 @@ ok('watchExternalSave filters STORAGE_KEY, ignores empty newValue, and unsubscri
 });
 
 console.log(`${passed} storage checks passed`);
+process.exit(0); // the broadcast channel would keep Node waiting
