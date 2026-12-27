@@ -88,7 +88,7 @@ export function openLook(id, ctx) {
       `<p class="say">“${esc(h.say)}”</p>` +
       `<dl>${stats.map(([a, c]) => `<div><dt>${esc(a)}</dt><dd>${esc(c)}</dd></div>`).join('')}</dl>` +
       `<p class="note">${esc(h.does)}.</p>` +
-      `<p class="note">${h.magic ? 'Phép xuyên giáp tốt, nhưng yếu với ma, nến và Chúa Mơ.' : 'Đòn thường đánh ma tốt, nhưng yếu với ốc, đá và áo giáp.'}</p>` +
+      `<p class="note">${h.magic ? 'Phép xuyên giáp tốt, nhưng yếu với sói ma, ma sương, tinh linh sao và hồ ly.' : 'Đòn thường đánh ma tốt, nhưng yếu với ốc, cua, người đá, khối băng và bánh quy.'}</p>` +
       `${
         lv
           ? `<h3 class="title" style="margin:0">Ưu tiên mục tiêu</h3>` +

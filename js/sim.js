@@ -19,6 +19,9 @@ import {
   foeHit,
   place,
   isBoss,
+  bossOf,
+  RENAMED,
+  OLD_DMG,
 } from './data.js';
 
 export const hero = (id) => HEROES.find((h) => h.id === id);
@@ -30,7 +33,7 @@ export const MAX_CHEST_BUFF = 600;
 // ---------- the save ----------
 
 export const fresh = () => ({
-  v: 2,
+  v: 3,
   gold: 0,
   pages: 0,
   pagesAll: 0,
@@ -66,8 +69,20 @@ export const fresh = () => ({
   last: Date.now(),
 });
 
+/** The highest level at which a hero hits no harder than `p`; at least 1. */
+function sameStrength(h, p) {
+  let lo = 1;
+  let hi = MAX_LEVEL;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (power(h, mid) <= p) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
 /**
- * Upgrade legacy save objects (v1 or untagged) to v2 before sanitization.
+ * Upgrade older save objects to v3 before sanitization.
  * @param {any} raw
  */
 export function migrate(raw) {
@@ -85,6 +100,23 @@ export function migrate(raw) {
     out.bgmVol ??= 0.35;
     out.relics ??= {};
     out.rev ??= 0;
+  }
+  if (out.v < 3) {
+    // Sixteen heroes: some took a new name and most hit harder, so levels go down to keep the strength they had.
+    out.v = 3;
+    const now = (id) => RENAMED[id] || id;
+    const renamed = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [now(k), v]));
+    const levels = {};
+    for (const [id, v] of Object.entries(out.levels || {})) {
+      const h = hero(now(id));
+      const lv = Math.min(MAX_LEVEL, Math.floor(Number(v)));
+      if (!h || !(lv > 0)) continue;
+      levels[h.id] = OLD_DMG[id] ? sameStrength(h, power({ dmg: OLD_DMG[id] }, lv)) : lv;
+    }
+    out.levels = levels;
+    out.targets = renamed(out.targets);
+    if (Array.isArray(out.team)) out.team = out.team.map(now);
+    if (out.task >= 23) out.task += 2; // two more tasks in the story
   }
   return out;
 }
@@ -198,7 +230,7 @@ export function synergies(s) {
   const active = s.team.filter(Boolean).map(hero).filter(Boolean);
   const phys = active.filter((h) => !h.magic).length;
   const mag = active.filter((h) => h.magic).length;
-  const ctrl = active.filter((h) => h.id === 'coc' || h.id === 'gai' || h.id === 'tic').length;
+  const ctrl = active.filter((h) => h.hit === 'poison' || h.hit === 'root' || h.hit === 'slow').length;
   const ids = new Set();
   if (phys >= 2) ids.add('thep');
   if (mag >= 2) ids.add('phap');
@@ -245,7 +277,7 @@ export function goldMul(s) {
 export const gateMax = (s, lv = s.gate) =>
   60 * lv * 1.09 ** (lv - 1) * (1 + 0.6 * boon(s, 'gach')) * (1 + 0.3 * talent(s, 'tuong'));
 
-const MANY = { one: 1, splash: 1.8, poison: 1.6, chain: 2, root: 1.1, slow: 1.1, flame: 1.7 };
+const MANY = { one: 1, splash: 1.8, poison: 1.6, chain: 2, root: 1.1, slow: 1.1, flame: 1.7, mend: 1, crit: 1.5 };
 export const dps = (s) =>
   s.team.reduce((a, id) => {
     if (!id) return a;
@@ -567,12 +599,15 @@ export function begin(s) {
     rain: 0,
     stop: 0,
     fence: 0,
+    smoke: 0,
     chill: 0,
     foeHaste: 0,
     chillUsed: false,
     hasteUsed: false,
     loaf: null,
     dive: null,
+    tide: null,
+    dash: null,
     bolt: 8,
     fallen: 0,
     pause: 1,
@@ -598,7 +633,7 @@ function muster(s, b) {
   b.total = 0;
 
   if (isBoss(n)) {
-    q.push({ at, boss: p.boss });
+    q.push({ at, boss: bossOf(n) });
     for (let i = 0; i < 5; i++) {
       q.push({ at: at + 3 + i * 2.6, type: p.foes[i % 3] });
     }
@@ -607,7 +642,7 @@ function muster(s, b) {
     for (let i = 0; i < c; i++) {
       const type = p.foes[(i * 7 + n) % (n % 10 < 3 ? 2 : 3)];
       q.push({ at, type });
-      if (type === 'sau') q.push({ at: at + 0.35, type });
+      if (type === 'nhen') q.push({ at: at + 0.35, type });
       at += Math.max(0.55, 1.35 - n * 0.008) * (i % 4 === 3 ? 1.9 : 0.8);
     }
   }
@@ -617,7 +652,7 @@ function muster(s, b) {
   b.gone = 0;
   b.clock = 0;
   b.gate = gateMax(s);
-  b.ev.push({ k: 'wave', n, boss: isBoss(n) ? p.boss : null });
+  b.ev.push({ k: 'wave', n, boss: isBoss(n) ? bossOf(n) : null });
 }
 
 function spawn(s, b, type, x = SPAWN_X, spec) {
@@ -667,9 +702,10 @@ export function hurt(s, b, f, d, how = {}) {
   if (resist) d *= 0.55;
   if (f.boss) d *= 1 + 0.7 * boon(s, 'trum');
   if (f.shell > 0) d *= 0.2;
+  if (b.smoke > 0) d *= 1.5;
 
   let crit = false;
-  if (!how.dot && b.rnd() < 0.05 + 0.08 * boon(s, 'cu')) {
+  if (!how.dot && b.rnd() < 0.05 + 0.08 * boon(s, 'cu') + (how.crit ? 0.25 : 0)) {
     d *= s.relics?.sat5k ? 3.3 : 3;
     crit = true;
   }
@@ -796,28 +832,51 @@ export function cast(s, b, id) {
     b.rain = 7;
     b.rainD = d * 1.1;
   }
-  if (id === 'gai') {
+  if (id === 'no') {
     b.fence = 6;
     b.fenceX = Math.max(GATE_X + 1.6, Math.min(11, Math.min(...seen(b).map((f) => f.x)) - 0.5));
     b.fenceD = d * 1.2;
   }
-  if (id === 'tic') {
+  if (id === 'sao') {
     b.stop = 5;
     for (const f of seen(b)) hurt(s, b, f, d * 3, { magic: 1 });
   }
   if (id === 'rong') b.dive = { x: 2, d: d * 9, hit: new Set() };
-  if (id === 'may') {
-    const l = seen(b).sort((x, y) => y.hp - x.hp);
+  const l = seen(b).sort((x, y) => y.hp - x.hp);
+  if (id === 'hac') {
     for (let i = 0; i < 7; i++) {
       const target = l[i % l.length];
       b.shots.push({ kind: 'strike', f: target, lx: target.x, ly: target.y, t: -i * 0.16, dur: 0.05, d: d * 4.5, x: 0, y: 0 });
+    }
+  }
+  const aim = (f) => ({ f, lx: f.x, ly: f.y, x: 0, y: 0 });
+  if (id === 'kiem') {
+    for (let i = 0; i < 10; i++) b.shots.push({ kind: 'slash', ...aim(l[0]), t: -i * 0.09, dur: 0.05, d: d * 3 });
+  }
+  if (id === 'ren') b.shots.push({ kind: 'smash', ...aim(l[0]), t: 0, dur: 0.45, d: d * 22 });
+  if (id === 'sen') b.gate = Math.min(gateMax(s), b.gate + gateMax(s) * 0.45);
+  if (id === 'thuy') b.tide = { x: GATE_X, d: d * 5, hit: new Set() };
+  if (id === 'khi') b.dash = { x: 4, d: d * 7, hit: new Set() };
+  if (id === 'trong') b.rush = Math.max(b.rush, 8);
+  if (id === 'thuoc') {
+    b.smoke = 8;
+    for (const f of l) {
+      f.psn = Math.max(f.psn, d * 0.5);
+      f.psnT = Math.max(f.psnT, 4);
+    }
+  }
+  if (id === 'meo') {
+    b.ev.push({ k: 'gong' });
+    for (const f of l) {
+      f.slow = Math.max(f.slow, 4);
+      hurt(s, b, f, d * 5, { magic: 1 });
     }
   }
   return true;
 }
 
 function land(s, b, q) {
-  const how = { magic: q.magic, kind: q.kind };
+  const how = { magic: q.magic, kind: q.kind, crit: q.hit === 'crit' };
   const ctrlMul = hasSyn(s, 'khongche') ? 1.25 : 1;
 
   if (q.kind === 'rain') {
@@ -839,6 +898,20 @@ function land(s, b, q) {
     return;
   }
 
+  if (q.kind === 'slash' || q.kind === 'smash') {
+    if (!f || f.dead) f = seen(b).sort((x, y) => y.hp - x.hp)[0];
+    if (!f || f.dead) return;
+    b.ev.push({ k: q.kind, f });
+    if (q.kind === 'slash') {
+      hurt(s, b, f, q.d);
+      return;
+    }
+    for (const o of alive(b)) {
+      if (o === f || Math.abs(o.x - f.x) < 2.2) hurt(s, b, o, o === f ? q.d : q.d * 0.3, { magic: 1 });
+    }
+    return;
+  }
+
   if (!f || f.dead) {
     if (q.hit === 'splash') {
       b.ev.push({ k: 'pop', x: lx, y: ly });
@@ -854,6 +927,7 @@ function land(s, b, q) {
 
   hurt(s, b, f, q.d, how);
 
+  if (q.hit === 'mend' && b.fallen <= 0) b.gate = Math.min(gateMax(s), b.gate + gateMax(s) * 0.004);
   if (q.hit === 'splash') {
     b.ev.push({ k: 'pop', x: f.x, y: f.y });
     for (const o of alive(b)) {
@@ -943,7 +1017,7 @@ function strike(s, b, slot, h, extra) {
       from: [at.x + 0.6, at.y + 1.3],
       f,
       t: extra ? -0.09 : 0,
-      dur: h.hit === 'chain' ? 0.06 : 0.16 + (f.x - at.x) * (h.id === 'la' ? 0.026 : 0.045),
+      dur: h.hit === 'chain' ? 0.06 : 0.16 + (f.x - at.x) * (h.id === 'la' || h.id === 'no' ? 0.026 : 0.045),
       d,
       hit: h.hit,
       magic: h.magic,
@@ -1010,7 +1084,8 @@ export function step(s, b, dt) {
     if (b.fallen <= 0) {
       b.foes = [];
       b.shots = [];
-      b.loaf = b.dive = null;
+      b.loaf = b.dive = b.tide = b.dash = null;
+      b.smoke = 0;
       s.wave = Math.max(1, s.wave - (isBoss(s.wave) ? 2 : 1));
       b.pause = 0.8;
       muster(s, b);
@@ -1025,7 +1100,7 @@ export function step(s, b, dt) {
     checkRelics(s, b);
   }
 
-  for (const k of ['shield', 'rain', 'stop', 'fence', 'rush', 'chill', 'foeHaste']) {
+  for (const k of ['shield', 'rain', 'stop', 'fence', 'rush', 'smoke', 'chill', 'foeHaste']) {
     if (b[k] > 0) b[k] -= dt;
   }
   for (const k in b.ready) {
@@ -1063,7 +1138,7 @@ export function step(s, b, dt) {
     if (!id) return;
     const h = hero(id);
     if (s.auto && b.ready[id] <= 0 && hasSeen) {
-      if (id !== 'noi' || b.gate < gateMax(s) * 0.7) cast(s, b, id);
+      if ((id !== 'noi' && id !== 'sen') || b.gate < gateMax(s) * 0.7) cast(s, b, id);
     }
     if ((b.cool[i] -= dt * quick * chillMul) <= 0) {
       if (strike(s, b, i, h)) {
@@ -1112,7 +1187,7 @@ export function step(s, b, dt) {
       q.y =
         q.from[1] +
         (ty - q.from[1]) * k +
-        Math.sin(k * Math.PI) * (q.kind === 'la' ? 0.5 : q.kind === 'may' ? 0 : 1.7);
+        Math.sin(k * Math.PI) * (q.kind === 'la' || q.kind === 'no' ? 0.5 : q.hit === 'chain' ? 0 : 1.7);
     } else if (q.kind === 'rain') {
       q.y = 12 * (1 - k);
     }
@@ -1146,6 +1221,31 @@ export function step(s, b, dt) {
       }
     }
     if (l.x > 17) b.dive = null;
+  }
+
+  if (b.tide) {
+    const l = b.tide;
+    l.x += dt * 6;
+    for (const f of alive(b)) {
+      if (f.y < 3 && f.x < l.x && !l.hit.has(f)) {
+        l.hit.add(f);
+        hurt(s, b, f, l.d, { magic: 1 });
+        if (!f.boss) f.x += 2.2;
+      }
+    }
+    if (l.x > 16) b.tide = null;
+  }
+
+  if (b.dash) {
+    const l = b.dash;
+    l.x += dt * 9;
+    for (const f of alive(b)) {
+      if (f.x < l.x && !l.hit.has(f)) {
+        l.hit.add(f);
+        hurt(s, b, f, l.d);
+      }
+    }
+    if (l.x > 20) b.dash = null;
   }
 
   // foes

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { HEROES, BOONS, PLACES, FOES, TASKS, RELICS, MAX_LEVEL, foeGold, short } from '../js/data.js';
+import { HEROES, BOONS, PLACES, FOES, bossOf, TASKS, RELICS, MAX_LEVEL, foeGold, short } from '../js/data.js';
 import { ANIM } from '../js/anim-data.js';
 import * as G from '../js/sim.js';
 
@@ -46,7 +46,7 @@ ok('a hero needs the right wave', () => {
   const s = G.fresh();
   s.gold = 1e9;
   assert(!G.buyHero(s, 'rong'));
-  s.top = 55;
+  s.top = 78;
   assert(G.buyHero(s, 'rong'));
   assert(s.team.includes('rong'));
 });
@@ -57,8 +57,8 @@ ok('moving heroes never doubles or loses one', () => {
   s.team = ['noi', 'la', 'bot', null, null];
   G.place2(s, 'la', 0);
   assert.deepEqual(s.team, ['la', 'noi', 'bot', null, null]);
-  G.place2(s, 'may', 0);
-  assert.deepEqual(s.team, ['may', 'noi', 'bot', null, null]);
+  G.place2(s, 'hac', 0);
+  assert.deepEqual(s.team, ['hac', 'noi', 'bot', null, null]);
   G.bench(s, 0);
   G.bench(s, 1);
   G.bench(s, 2);
@@ -135,14 +135,14 @@ ok('the gate falls, the story steps back, the fight goes on', () => {
 });
 
 ok('every skill works on every boss', () => {
-  for (let p = 0; p < 5; p++) {
+  for (let p = 0; p < 16; p++) {
     for (const h of HEROES) {
       const s = G.fresh();
       s.auto = false;
       s.levels[h.id] = 1;
       s.team = [h.id, null, null, null, null];
-      s.wave = s.best = (p + 1) * 10;
-      s.gate = 90;
+      s.wave = s.best = 160 + (p + 1) * 10; // strong enough to outlive the blow, each boss of each land
+      s.gate = 700;
       const b = G.begin(s);
       b.ready[h.id] = 0;
       for (let i = 0; i < 30 * 5; i++) G.step(s, b, 1 / 30);
@@ -157,8 +157,9 @@ ok('every skill works on every boss', () => {
 ok('words and lists fit together', () => {
   for (const p of PLACES) {
     for (const f of p.foes) assert(FOES[f]);
-    if (p.boss.call) assert(FOES[p.boss.call]);
+    for (const q of p.bosses) if (q.call) assert(FOES[q.call]);
   }
+  assert.deepEqual([10, 90, 170, 20, 100, 130].map((n) => bossOf(n).id), ['vuanam', 'cayda', 'vuanam', 'trau', 'trau', 'rongxanh']);
   for (const t of TASKS) assert.equal(t.at(G.fresh()).length, 2);
   assert.equal(short(999), '999');
   assert.equal(short(1234), '1,23K');
@@ -350,9 +351,30 @@ ok('auto-cast skips empty field and casts when seen', () => {
 
 // ---------- Phase 2 checks ----------
 
-ok('v1 save migrates cleanly to v2', () => {
+ok('an eight-hero save keeps its heroes, their places and their strength', () => {
+  const old = { v: 2, levels: { noi: 30, bot: 40, may: 120, gai: 90, tic: 60, rong: 50 }, team: ['may', 'noi', 'gai', 'tic', 'rong'], targets: { may: 'air' }, task: 24 };
+  const s = G.revive(old);
+  assert.equal(s.v, 3);
+  assert.deepEqual(s.team, ['hac', 'noi', 'no', 'sao', 'rong']);
+  assert.deepEqual(s.targets, { hac: 'air' });
+  assert.equal(s.task, 26);
+  assert.equal(s.levels.noi, 30);
+  const was = 15 * 120 * 2 ** G.stars(120);
+  const is = G.power(G.hero('hac'), s.levels.hac);
+  assert(is <= was && G.power(G.hero('hac'), s.levels.hac + 1) > was, `${is} against ${was}`);
+  assert.deepEqual(G.revive(s).levels, s.levels, 'a second look changes nothing');
+});
+
+ok('each new hero is worth its price', () => {
+  for (let i = 1; i < HEROES.length; i++) {
+    const [p, q] = [HEROES[i - 1], HEROES[i]];
+    assert(q.price > p.price && q.wave > p.wave && (q.dmg / q.every) * 10 > p.dmg / p.every, q.id);
+  }
+});
+
+ok('v1 save migrates cleanly to v3', () => {
   const r = G.revive(G.migrate({ v: 1, gold: 50, wave: 12, levels: { noi: 5 } }));
-  assert.equal(r.v, 2);
+  assert.equal(r.v, 3);
   assert.equal(r.gold, 50);
   assert.equal(r.wave, 12);
   assert.equal(r.levels.noi, 5);
@@ -456,17 +478,17 @@ ok('autoUp upgrades best active hero only and never buys gate or new heroes', ()
 
 ok('synergies activate correctly', () => {
   const s = G.fresh();
-  s.levels = { noi: 1, la: 1, bot: 1, coc: 1, may: 1, gai: 1 };
+  s.levels = { noi: 1, la: 1, bot: 1, coc: 1, hac: 1, no: 1 };
   s.team = ['noi', 'la', null, null, null];
   assert(G.synergies(s).some((x) => x.id === 'thep'));
 
-  s.team = ['coc', 'may', null, null, null];
+  s.team = ['coc', 'hac', null, null, null];
   assert(G.synergies(s).some((x) => x.id === 'phap'));
 
-  s.team = ['noi', 'la', 'bot', 'coc', 'may'];
+  s.team = ['noi', 'la', 'bot', 'coc', 'hac'];
   assert(G.synergies(s).some((x) => x.id === 'canbang'));
 
-  s.team = ['coc', 'gai', null, null, null];
+  s.team = ['coc', 'no', null, null, null];
   assert(G.synergies(s).some((x) => x.id === 'khongche'));
 });
 
@@ -506,7 +528,7 @@ ok('resist flag emitted on mismatched damage type', () => {
   const s = G.fresh();
   const b = G.begin(s);
   const oc = { id: 1, type: 'oc', x: 8, z: 0.5, y: 0, hp: 100, max: 100, speed: 0, size: 1.1, gold: 1, hit: 0, hard: 1, slow: 0, root: 0, psn: 0, psnT: 0, hurt: 9, bite: 9, t: 0 };
-  const ma = { id: 2, type: 'ma', x: 8, z: 0.5, y: 1.4, hp: 100, max: 100, speed: 0, size: 0.95, gold: 1, hit: 0, ghost: 1, slow: 0, root: 0, psn: 0, psnT: 0, hurt: 9, bite: 9, t: 0 };
+  const ma = { id: 2, type: 'soi', x: 8, z: 0.5, y: 1.4, hp: 100, max: 100, speed: 0, size: 0.95, gold: 1, hit: 0, ghost: 1, slow: 0, root: 0, psn: 0, psnT: 0, hurt: 9, bite: 9, t: 0 };
   b.foes = [oc, ma];
   b.ev.length = 0;
   G.hurt(s, b, oc, 10, { magic: 0 });
@@ -526,7 +548,7 @@ ok('8 lands exist and all foe, boss, and boon art files exist on disk', () => {
       assert(FOES[f], `missing foe definition ${f}`);
       assert(existsSync(`art/${f}.webp`), `missing foe art art/${f}.webp`);
     }
-    assert(existsSync(`art/${p.boss.id}.webp`), `missing boss art art/${p.boss.id}.webp`);
+    for (const q of p.bosses) assert(existsSync(`art/${q.id}.webp`), `missing boss art art/${q.id}.webp`);
   }
   for (const b of BOONS) {
     assert(existsSync(`art/phep-${b.id}.webp`), `missing boon art art/phep-${b.id}.webp`);
@@ -573,7 +595,7 @@ ok('6 permanent Relics unlock, apply bonuses and survive tell()', () => {
   for (const r of RELICS) assert.equal(s.relics[r.id], true, `relic ${r.id} must survive tell()`);
 });
 
-ok('infinite repeating tasks continue after 23 story tasks', () => {
+ok('infinite repeating tasks continue after the story tasks', () => {
   const s = G.fresh();
   s.task = TASKS.length;
   for (let i = 0; i < 4; i++) {
@@ -589,13 +611,13 @@ ok('infinite repeating tasks continue after 23 story tasks', () => {
   }
 });
 
-ok('Blender animation sprite sheets and metadata exist for all 32 characters', () => {
+ok('Blender animation sprite sheets and metadata exist for all 42 characters', () => {
   const expected = new Set([
     ...HEROES.map((h) => h.id),
     ...Object.keys(FOES).filter((id) => id !== 'bicon' && id !== 'keocon'),
-    ...PLACES.map((p) => p.boss.id),
+    ...PLACES.flatMap((p) => p.bosses.map((q) => q.id)),
   ]);
-  assert.equal(expected.size, 32);
+  assert.equal(expected.size, 42);
   for (const id of expected) {
     const meta = ANIM[id];
     assert(meta, `missing ANIM metadata for ${id}`);

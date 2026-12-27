@@ -1,6 +1,6 @@
 # Cổng Cổ Tích
 
-Game thủ thành nhàn rỗi trên trình duyệt. Tám người bạn cổ tích đứng trên tường thành, tự đánh quái đi tới cổng. Người chơi nâng cấp, bấm chiêu, chọn phép màu, mở rương, sưu tầm cổ vật và kể lại câu chuyện để mạnh hơn.
+Game thủ thành nhàn rỗi trên trình duyệt. Mười sáu người bạn cổ tích, mỗi lần năm người, đứng trên tường thành, tự đánh quái đi tới cổng. Người chơi nâng cấp, bấm chiêu, chọn phép màu, mở rương, sưu tầm cổ vật và kể lại câu chuyện để mạnh hơn.
 
 Luật chơi, hình hiệu ứng và nhạc nền viết bằng JavaScript thuần, không thư viện runtime. Hình ảnh nằm trong `art/` (1078 KB WebP).
 
@@ -14,15 +14,15 @@ npm run lint     # ESLint kiểm tra js/, tools/, cloud/
 npm run typecheck # TypeScript checkJs (--noEmit)
 npm test         # kiểm tra sim + bot 6h, storage, tools, worker & PWA
 npm run build    # xuất dist/site/ (Cloudflare) và dist/cong-co-tich.html (1 tệp)
-npm run anim:build # dựng xương & kết xuất 32 sprite sheet hoạt ảnh bằng Blender 4.0
+npm run anim:build # dựng xương & kết xuất 42 sprite sheet hoạt ảnh bằng Blender
 ```
 
 `npm run test:quick` bỏ qua phần bot 6 giờ.
 
 ## Tính năng chính
 
-- **Hoạt ảnh nhân vật kết xuất bằng Blender 4.0**: toàn bộ 32 nhân vật (8 anh hùng, 16 quái, 8 trùm) được dựng xương 5 khớp trên lưới 2.5D và kết xuất thành sprite sheet 8 khung (`idle`/`walk` + `action`/`lunge`/`trick`) trong `art/anim/`. Chi tiết kỹ thuật xem [docs/blender-animation-pipeline.md](docs/blender-animation-pipeline.md).
-- **8 vùng đất** (`Rừng Thì Thầm` → `Đỉnh Sao Rơi`) với 8 trùm có kỹ năng riêng (gọi quân, giáp cứng, hồi máu, ném đá, băng giá làm chậm, tách kẹo, tăng tốc quái).
+- **Hoạt ảnh nhân vật kết xuất bằng Blender**: toàn bộ 42 nhân vật (16 anh hùng, 15 quái, 11 trùm) được dựng xương 5 khớp trên lưới 2.5D và kết xuất thành sprite sheet 8 khung (`idle`/`walk` + `action`/`lunge`/`trick`) trong `art/anim/`. Chi tiết kỹ thuật xem [docs/blender-animation-pipeline.md](docs/blender-animation-pipeline.md).
+- **8 vùng đất** (`Rừng Thì Thầm` → `Đỉnh Sao Rơi`) với 11 trùm có kỹ năng riêng, ba vùng có thêm trùm thứ hai từ đợt 81 (gọi quân, giáp cứng, hồi máu, ném đá, băng giá làm chậm, tách kẹo, tăng tốc quái).
 - **11 phép màu** đều có tranh riêng, **6 cổ vật vĩnh viễn**, **nhiệm vụ lặp vô hạn** sau 23 nhiệm vụ cốt truyện.
 - **Tích luỹ khi vắng mặt**: tự đẩy đợt cũ tới `top - 1` (không vượt trùm mới), nhận vàng thụ động + **Rương Cổ Tích** (mỗi giờ vắng mặt +1 rương, mở nhận vàng + 60 giây tăng lực +50% sát thương & tốc đánh).
 - **Tốc độ x5** mở khóa từ lần kể lại đầu tiên, tự bật `x5` sau khi kể lại và tự hạ về `x2` khi tới mốc cũ `top`.
@@ -54,15 +54,15 @@ Mỗi bản lưu trên đám mây ghi kèm mã của trình duyệt đã gửi. 
 
 | Tệp | Việc |
 | --- | --- |
-| `js/data.js` | Số liệu: 8 anh hùng, 18 quái, 8 vùng đất, 11 phép màu, 6 cổ vật, nhiệm vụ |
-| `js/anim-data.js` | Siêu dữ liệu 32 sprite sheet hoạt ảnh sinh từ Blender |
+| `js/data.js` | Số liệu: 16 anh hùng, 17 quái, 11 trùm, 8 vùng đất, 11 phép màu, 6 cổ vật, nhiệm vụ |
+| `js/anim-data.js` | Siêu dữ liệu 42 sprite sheet hoạt ảnh sinh từ Blender |
 | `js/sim.js` | Luật chơi thuần (chạy được trên Node & Cloudflare Worker) |
 | `js/storage.js` | Codec Base64 UTF-8, `localStorage` theo `userId`, `BroadcastChannel`, API đám mây |
 | `js/scene.js` | Dựng cảnh, phát sprite sheet hoạt ảnh Blender, chuyển vùng 0,6s, thời tiết |
 | `js/sound.js` | SFX & nhạc nền ngũ cung Web Audio theo vùng đất |
 | `js/ui/` | Các module giao diện (`dom`, `dialogs`, `team`, `gate`, `book`, `hud`) |
 | `js/main.js` | Điều phối vòng lặp, phím tắt, đồng bộ đám mây & đăng ký SW |
-| `art/anim/` | 32 sprite sheet WebP 8 khung kết xuất bằng Blender 4.0 |
+| `art/anim/` | 42 sprite sheet WebP 8 khung kết xuất bằng Blender, chỉ tải khi nhân vật xuất hiện |
 | `cloud/` | Cloudflare Worker (`index.js`, `worker.js`), `schema.sql`, `wrangler.jsonc` |
 | `manifest.webmanifest`, `sw.js` | PWA cục bộ phạm vi `./` |
 | `docs/blender-animation-pipeline.md` | Tài liệu kỹ thuật pipeline rigging & kết xuất Blender |

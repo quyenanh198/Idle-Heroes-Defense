@@ -218,6 +218,22 @@ await ok('save API enforces 401, 403 origin, 413 size, sanitizes, and locks rev 
   assert.equal(staleData.serverSave.wave, 42);
 });
 
+await ok('a page of the older game cannot overwrite a newer save', async () => {
+  const env = makeMockEnv(cookies);
+  const put = (save, baseRev) =>
+    worker.fetch(
+      new Request('https://chat.lazybutts.com/defense/api/save', {
+        method: 'PUT',
+        headers: { cookie: 'lb_session=alice', origin: 'https://chat.lazybutts.com' },
+        body: JSON.stringify({ save, baseRev }),
+      }),
+      env,
+    );
+  assert.equal((await put({ ...G.fresh(), levels: { noi: 1, kiem: 9 } }, 0)).status, 200);
+  assert.equal((await put({ v: 2, levels: { noi: 1 } }, 1)).status, 426);
+  assert.equal(JSON.parse(env.rows.get('u-alice').save_json).levels.kiem, 9);
+});
+
 await ok('leaderboard requires auth and sorts top players with isMe flag', async () => {
   const env = makeMockEnv(cookies);
   const unauth = await worker.fetch(new Request('https://chat.lazybutts.com/defense/api/leaderboard'), env);

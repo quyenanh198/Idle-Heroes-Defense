@@ -1,6 +1,6 @@
 // The stage. Paintings and characters are pictures from art/; light, weather, shots and sparks are drawn here.
 // Everything is placed in painting units: the painting is 424 by 480, one rule unit is 26 of them.
-import { INK, PAPER, SUN, TOMATO, PALE, rr, el, poly, line, curve, at, text, rnd, loaf, star } from './art.js';
+import { INK, PAPER, SUN, TOMATO, rr, el, poly, line, curve, at, text, rnd, loaf, star } from './art.js';
 import { GATE_X, HEROES, place, short } from './data.js';
 import { gateMax, synergies } from './sim.js';
 import { ANIM } from './anim-data.js';
@@ -14,39 +14,17 @@ const py = (y) => ROAD - U * y;
 const lane = (z) => 351 + 30 * z;
 
 const PIC = {};
-const HERO = { noi: 84, la: 66, bot: 62, coc: 48, may: 80, gai: 78, tic: 84, rong: 74 };
-// Heroes painted from the waist up.
-const FEET = { la: 0, bot: 0, coc: 0 };
+// Height of each hero, 74 unless said here.
+const HERO = { la: 76, bot: 78, coc: 64, sao: 78, thuoc: 78, meo: 72 };
+const tallOf = (id) => HERO[id] || 74;
 const TALL = {
-  nam: 68,
-  vuanam: 80,
-  bi: 66,
-  bicon: 66,
-  sau: 48,
-  qua: 58,
-  oc: 62,
-  ma: 74,
-  da: 62,
-  de: 68,
-  giap: 80,
-  nen: 76,
-  bunhin: 76,
-  rua: 72,
-  ongda: 76,
-  mo: 80,
-  bang: 70,
-  suong: 72,
-  thuytinh: 82,
-  keo: 66,
-  keocon: 52,
-  banhquy: 72,
-  keocung: 82,
-  sao: 68,
-  co: 62,
-  dongho: 84,
+  nam: 68, bi: 72, bicon: 72, nhen: 66, qua: 66, oc: 72, cua: 72, soi: 64, da: 66, heo: 66,
+  bang: 70, suong: 72, keo: 66, keocon: 52, banhquy: 72, tinhsao: 68, co: 62,
+  vuanam: 80, cayda: 80, trau: 74, rua: 74, casau: 72, ho: 68, cao: 72, rongxanh: 78, thuytinh: 82, keocung: 82, dongho: 84,
 };
-// Already painted facing the gate.
-const LEFT = { nam: 1, vuanam: 1, bi: 1, bicon: 1 };
+// Heroes are painted facing the field and foes facing the gate, except these.
+const TURN = { bang: 1, suong: 1, keo: 1, keocon: 1, banhquy: 1, tinhsao: 1, co: 1, thuytinh: 1, keocung: 1, dongho: 1 };
+const isBow = (id) => id === 'la' || id === 'no';
 const SPOT = [
   { x: 181, y: 261, k: 0.97 },
   { x: 128, y: 261, k: 0.97 },
@@ -66,8 +44,8 @@ const get = (n) =>
   });
 
 export const load = () =>
-  Promise.all([
-    ...[
+  Promise.all(
+    [
       'nen-rung',
       'nen-dong',
       'thanh',
@@ -77,21 +55,32 @@ export const load = () =>
     ].map(async (n) => {
       PIC[n] = await get(n).catch(() => get(n));
     }),
-    ...Object.keys(ANIM).map(async (id) => {
-      PIC[`anim/${id}`] = await get(`anim/${id}`).catch(() => null);
-    }),
-  ]).then(() => {
+  ).then(() => {
     PIC.bicon = PIC.bi;
     PIC.keocon = PIC.keo;
-    PIC['anim/bicon'] = PIC['anim/bi'];
-    PIC['anim/keocon'] = PIC['anim/keo'];
   });
 
 const animKey = (id) => (id === 'bicon' ? 'bi' : id === 'keocon' ? 'keo' : id);
 const animMeta = (id) => ANIM[animKey(id)] || null;
 
+// Moving pictures are big, so each is fetched when its character first appears; the still one stands in until then.
+const SHEETS = {};
+function sheetOf(id) {
+  const k = animKey(id);
+  if (!(k in SHEETS)) {
+    SHEETS[k] = null;
+    if (ANIM[k]) {
+      get(`anim/${k}`).then(
+        (im) => (SHEETS[k] = im),
+        () => {},
+      );
+    }
+  }
+  return SHEETS[k];
+}
+
 function drawChar(id, frameIdx, w, h, ox = 0.5) {
-  const sheet = PIC[`anim/${id}`];
+  const sheet = sheetOf(id);
   const meta = animMeta(id);
   if (sheet && meta) {
     const f = quiet ? 0 : ((Math.floor(frameIdx) % meta.frames) + meta.frames) % meta.frames;
@@ -292,16 +281,22 @@ export function say(x, y, s, c = PAPER, size = 0.5) {
 
 const COLORS = {
   nam: [TOMATO, PAPER, '#ecdcb8'],
-  sau: ['#8bb04a', '#a4c763'],
+  nhen: ['#8a4aa8', '#c98ae0', '#e8b03a'],
   bi: ['#f08a2c', '#5f7a3a', '#ffe08a'],
   bicon: ['#f08a2c', '#5f7a3a'],
-  qua: ['#353b47', '#454d5c', TOMATO],
-  oc: ['#8d9ba0', '#c9a26a'],
-  ma: ['#7fc4c4', '#b8ebe2'],
-  da: ['#7f8283', '#9a9d9c', '#5f8f55'],
-  de: ['#efe6d2', '#b08a58'],
-  giap: ['#6d7a82', PALE, '#5a3a5e'],
-  nen: ['#efe2c2', '#ffe08a', SUN],
+  qua: ['#353b47', '#5a5f80', '#ffd23e'],
+  oc: ['#7a559a', '#e8b03a'],
+  cua: ['#d8482a', '#ff9a6a', '#e8b03a'],
+  soi: ['#5fd8d0', '#c8fff8'],
+  da: ['#7f8283', '#a5a8a4', '#6aa04a'],
+  heo: ['#7a4b30', '#c84a30', '#e8b03a'],
+  cayda: ['#6ab04a', '#8a6038', '#ffb040'],
+  trau: ['#ff8a2a', '#4a3a3a', '#ffd060'],
+  rua: ['#7a8a4a', '#e8b03a', '#c84a30'],
+  casau: ['#2f8a8a', '#e8b03a', '#c84a30'],
+  ho: ['#f08a2c', '#3a2a20', '#fff0d0'],
+  cao: ['#fff6e8', '#e0604a', '#ffd23e'],
+  rongxanh: ['#3aa060', '#ffd23e', '#e0502c'],
   bang: ['#9ad8f0', '#e8faff', '#4c8cb0'],
   suong: ['#b8e8f2', '#e2f8ff', '#7cb0c4'],
   thuytinh: ['#c4f0ff', '#a89cf0', '#fff'],
@@ -309,7 +304,7 @@ const COLORS = {
   keocon: ['#ff9ac2', '#ffe888'],
   banhquy: ['#d49a56', '#8a5428', '#ffe6b8'],
   keocung: ['#ff5a8a', '#ffd23e', '#fff'],
-  sao: ['#ffe46a', '#fff8d0', '#88a0ff'],
+  tinhsao: ['#ffe46a', '#fff8d0', '#88a0ff'],
   co: ['#6e5888', '#d8c4a0', '#ffe088'],
   dongho: ['#f0c050', '#6a5898', '#fff4cc'],
 };
@@ -382,6 +377,41 @@ export function hear(s, b) {
         add({ k: 'ring', x: p.x, y: p.y - 34 * p.k, r: 52, life: 0.5, c: '#ffe48a' });
       }
     }
+    if (e.k === 'slash') {
+      const f = e.f;
+      add({
+        k: 'slash',
+        x: px(f.x) + (Math.random() - 0.5) * 34 * f.size,
+        y: midY(f) + (Math.random() - 0.5) * 30 * f.size,
+        r: 24 + 14 * f.size,
+        a: Math.random() * 3 - 1.5,
+        life: 0.2,
+      });
+    }
+    if (e.k === 'smash') {
+      const x = px(e.f.x);
+      const y = lane(e.f.z);
+      shake = Math.max(shake, 0.3);
+      burst(x, y - 14, 26, ['#ffd060', '#f08020', '#c03a10', '#5a4a40'], 170);
+      add({ k: 'pow', x, y: y - 26, r: 62, life: 0.3, a: 0.3 });
+      add({ k: 'ring', x, y: y - 10, r: 90, life: 0.45, c: '#ffb040' });
+    }
+    if (e.k === 'gong') {
+      for (let i = 0; i < 3; i++) add({ k: 'ring', x: 190, y: 290, r: 260, t: -i * 0.16, life: 0.75, c: '#ffe48a' });
+    }
+    if (e.k === 'cast' && e.id === 'sen') {
+      for (let i = 0; i < 16; i++) {
+        add({
+          k: 'petal',
+          x: 100 + Math.random() * 110,
+          y: 380 - Math.random() * 20,
+          v: 60 + Math.random() * 70,
+          a: Math.random() * 6,
+          life: 0.9 + Math.random() * 0.6,
+          t: -Math.random() * 0.4,
+        });
+      }
+    }
     if (e.k === 'thud') add({ k: 'pow', x: px(e.x), y: ROAD, r: 8, life: 0.12, a: 0 });
     if (e.k === 'hurl') add({ k: 'rock', x: px(e.x), y: py(e.y), life: 0.5 });
     if (e.k === 'trick') add({ k: 'ring', x: px(e.f.x), y: midY(e.f), r: 90, life: 0.5, c: '#e8d8ff' });
@@ -392,7 +422,20 @@ function sparks(dt) {
   for (const p of fx) {
     p.t += dt;
     const k = p.t / p.life;
-    if (k >= 1) continue;
+    if (k >= 1 || k < 0) continue;
+    if (p.k === 'slash') {
+      g.globalAlpha = 1 - k * k;
+      at(g, p.x, p.y, p.a, () => {
+        const n = p.r * (0.5 + k * 0.9);
+        poly(g, '#e0402c', -n, 0, 0, -5 * (1 - k) - 1, n, 0, 0, 5 * (1 - k) + 1);
+        poly(g, '#fff8e6', -n * 0.86, 0, 0, -2.6 * (1 - k) - 0.6, n * 0.86, 0, 0, 2.6 * (1 - k) + 0.6);
+      });
+    }
+    if (p.k === 'petal') {
+      p.y -= p.v * dt;
+      g.globalAlpha = Math.min(1, (1 - k) * 2.5);
+      at(g, p.x + Math.sin(p.t * 4 + p.a) * 9, p.y, p.a + p.t * 2, () => petal(5.5));
+    }
     if (p.k === 'bit') {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -474,7 +517,7 @@ function sparks(dt) {
           y0 + (p.y - y0) * m + w,
           r,
           r * 0.8,
-          i % 3 === 0 ? '#ffd060' : i % 3 === 1 ? '#f08020' : '#c03a10',
+          i % 3 === 0 ? '#e8ff9a' : i % 3 === 1 ? '#58c85a' : '#1e8a4a',
         );
       }
       g.restore();
@@ -531,6 +574,11 @@ function trail(a, c, w, n) {
   });
 }
 
+const petal = (r) => { g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.95, r, 0); g.quadraticCurveTo(0, r * 0.95, -r, 0); g.closePath(); g.fillStyle = '#f58ab4'; g.fill(); g.strokeStyle = '#7a2448'; g.lineWidth = 1.1; g.stroke(); el(g, 0, -r * 0.12, r * 0.45, r * 0.16, '#ffdcea'); };
+const note = (c = '#ffd23e') => { for (const [w, q] of /** @type {[number, string][]} */ ([[2.4, INK], [0, c]])) { el(g, -3, 5, 4.2 + w * 0.5, 3.2 + w * 0.5, q, -0.35); line(g, q, 1.9 + w, 0.4, 4.4, 0.4, -7); curve(g, q, 2.2 + w, 0.4, -7, 5, -6, 5.6, -1); } };
+const drop = (r) => { el(g, 0, 0, r + 1.2, r + 1.2, '#123a78'); el(g, 0, 0, r, r, '#2f8ae0'); el(g, r * 0.1, r * 0.15, r * 0.68, r * 0.66, '#7accff'); el(g, -r * 0.32, -r * 0.38, r * 0.28, r * 0.2, '#fff'); };
+const moon = (x, r, c, thick) => { g.beginPath(); g.moveTo(x - r * 0.35, -r); g.quadraticCurveTo(x + r * 0.75, 0, x - r * 0.35, r); g.quadraticCurveTo(x + r * 0.75 - thick * 2, 0, x - r * 0.35, -r); g.closePath(); g.fillStyle = c; g.fill(); };
+
 const SHOT = {
   noi: (q) =>
     at(g, 0, 0, q.t * 16, () => {
@@ -558,18 +606,11 @@ const SHOT = {
     el(g, 0.6, 0.6, 4.4, 4.4, '#a8f07a');
     el(g, -2, -2.4, 1.8, 1.4, '#fff');
   },
-  gai: (q) =>
-    at(g, 0, 0, q.t * 14, () => {
-      star(g, 0, 0, 10, '#1e3a1c', 0, 8, 0.5);
-      star(g, 0, 0, 8, '#5fa04a', 0, 8, 0.5);
-      el(g, -1, -1, 2.4, 2, '#b8e08a');
-    }),
-  tic: (q) =>
-    at(g, 0, 0, q.t * 12, () => {
-      star(g, 0, 0, 10, '#5a3a10', 0, 8, 0.72);
-      star(g, 0, 0, 8.4, '#e8b03a', 0, 8, 0.72);
-      el(g, 0, 0, 3, 3, '#7a5a2a');
-    }),
+  sen: (q, a) => { trail(a, '#ff9ac8', 5, 30); at(g, 0, 0, q.t * 9, () => { for (let i = 0; i < 5; i++) at(g, 0, 0, i * 1.257, () => at(g, 5, 0, 0, () => petal(5))); el(g, 0, 0, 2.6, 2.6, '#ffd23e'); }); }, kiem: (q, a) => { trail(a, '#ff6a4a', 6, 30); at(g, 0, 0, a, () => { g.beginPath(); g.arc(-7, 0, 14, -1.1, 1.1); g.quadraticCurveTo(3, 0, -7 + 14 * Math.cos(1.1), -14 * Math.sin(1.1)); g.closePath(); g.fillStyle = '#fff4dc'; g.fill(); g.strokeStyle = '#c8301c'; g.lineWidth = 1.6; g.stroke(); }); },
+  no: (q, a) => { trail(a, '#ffb04a', 4, 40); at(g, 0, 0, a, () => { line(g, INK, 4.4, -13, 0, 6, 0); line(g, '#a8703a', 2.4, -13, 0, 6, 0); poly(g, INK, 3, -6, 15, 0, 3, 6); poly(g, '#d0d8dc', 4.5, -3.8, 12.5, 0, 4.5, 3.8); poly(g, '#d8404a', -14, -4, -7, 0, -14, 4, -11, 0); }); }, thuy: (q, a) => { trail(a, '#5ab8ff', 7, 36); drop(8); },
+  sao: (q) => at(g, 0, 0, Math.sin(q.t * 16) * 0.3, () => note()), ren: (q, a) => { trail(a, '#ff7a1a', 9, 40); star(g, 0, 0, 13, '#c03a10', q.t * 20, 9, 0.62); star(g, 0, 0, 10, '#ff9a2a', -q.t * 16, 8, 0.62); el(g, 0, 0, 5, 5, '#fff0a8'); },
+  thuoc: (q, a) => { trail(a, '#b06af0', 6, 26); at(g, 0, 0, q.t * 11, () => { rr(g, -3.6, -12, 7.2, 8, 2, INK); rr(g, -2.4, -11, 4.8, 7, 1.5, '#c89a5a'); el(g, 0, 2, 8, 8, INK); el(g, 0, 2, 6.8, 6.8, '#9a4ae0'); el(g, 0, 4, 5, 4, '#d08aff'); el(g, -2.4, -0.6, 1.8, 1.4, '#fff'); }); },
+  trong: (q, a) => at(g, 0, 0, a, () => { for (let i = 0; i < 3; i++) for (const [w, c] of [[5, '#5a3a10'], [2.8, '#ffd878']]) { g.beginPath(); g.arc(-14 + i * 6, 0, 7 + i * 4, -0.8, 0.8); g.strokeStyle = c; g.lineWidth = w; g.stroke(); } }), khi: (q) => at(g, 0, 0, q.t * 26, () => { line(g, INK, 6.4, -15, 0, 15, 0); line(g, '#d8402a', 4, -13, 0, 13, 0); for (const e of [-1, 1]) line(g, '#ffd23e', 4.4, e * 9, 0, e * 14.5, 0); }),
   apple: (q) =>
     at(g, 0, 0, q.t * 12, () => {
       el(g, 0, 0, 7, 6.6, '#5a1810');
@@ -583,18 +624,16 @@ const SHOT = {
     line(g, '#e8ffb0', 1.4, 0, -12, 0, 2);
     poly(g, '#d8ff8a', -2.6, 1, 2.6, 1, 0, 8);
   },
-  may: () => {},
 };
 
 function person(id, i, s, b, t) {
   const p = SPOT[i];
   const im = PIC[id];
-  const h = HERO[id] * p.k;
+  const h = tallOf(id) * p.k;
   const w = (h * im.width) / im.height;
   const meta = animMeta(id);
   const hit = Math.max(0, 1 - b.swing[i] / 0.22);
   const breathe = Math.sin(t * 2.1 + i * 1.7);
-  const float = id === 'may' ? Math.sin(t * 1.8) * 3 - 4 : 0;
   const actionDur = 0.34;
   const frameIdx =
     b.swing[i] < actionDur
@@ -602,7 +641,7 @@ function person(id, i, s, b, t) {
       : Math.floor((t + i * 0.37) * (meta?.fps || 6)) % 4;
 
   g.save();
-  g.translate(p.x, p.y + float);
+  g.translate(p.x, p.y);
   if (synergies(s).length > 0) {
     g.save();
     g.globalCompositeOperation = 'lighter';
@@ -618,24 +657,22 @@ function person(id, i, s, b, t) {
     g.restore();
   }
   if (b.fallen > 0) g.rotate(-0.1);
-  if (!PIC[`anim/${id}`]) {
-    g.rotate(breathe * 0.012 + (id === 'la' ? -hit * 0.07 : hit * 0.13));
-    g.translate(id === 'la' ? -hit * 3 : hit * 5, 0);
+  if (!sheetOf(id)) {
+    g.rotate(breathe * 0.012 + (isBow(id) ? -hit * 0.07 : hit * 0.13));
+    g.translate(isBow(id) ? -hit * 3 : hit * 5, 0);
     if (!quiet && hit > 0) g.scale(1 + hit * 0.08, 1 - hit * 0.06);
   }
-  const ox = { la: 0.4, noi: 0.42, gai: 0.4, may: 0.44, tic: 0.42, rong: 0.6 }[id] ?? 0.5;
-  drawChar(id, frameIdx, w, h, ox);
+  drawChar(id, frameIdx, w, h);
   g.restore();
 
-  if (id in FEET && i === 4) {
+  if (i === 4) {
+    // the lookout basket
     const x = p.x - 1;
     const y = p.y;
-    poly(g, '#3a2014', x - 21, y - 11, x + 21, y - 11, x + 16, y + 6, x - 16, y + 6);
-    poly(g, '#b8803c', x - 19, y - 9, x + 19, y - 9, x + 14.5, y + 4, x - 14.5, y + 4);
-    for (let q = 0; q < 6; q++) {
-      line(g, '#8a5a28', 1.2, x - 15 + q * 6, y - 8, x - 12 + q * 4.8, y + 3);
-    }
-    line(g, '#e0b060', 2.4, x - 19, y - 9, x + 19, y - 9);
+    poly(g, '#3a2014', x - 23, y - 12, x + 23, y - 12, x + 17, y + 7, x - 17, y + 7);
+    poly(g, '#b8803c', x - 21, y - 10, x + 21, y - 10, x + 15.5, y + 5, x - 15.5, y + 5);
+    for (let q = 0; q < 6; q++) line(g, '#8a5a28', 1.2, x - 16 + q * 6.4, y - 9, x - 13 + q * 5.1, y + 4);
+    line(g, '#e0b060', 2.4, x - 21, y - 10, x + 21, y - 10);
   }
 }
 
@@ -696,11 +733,11 @@ export function draw(s, b, simDt, realDt = simDt) {
   now = id;
   if (s.team[4]) person(s.team[4], 4, s, b, t);
   for (const i of [3, 2]) {
-    if (s.team[i] && !(s.team[i] === 'rong' && b.dive)) person(s.team[i], i, s, b, t);
+    if (s.team[i] && !(s.team[i] === 'khi' && b.dash)) person(s.team[i], i, s, b, t);
   }
   wall(0, 200, 119, 38);
   for (const i of [1, 0]) {
-    if (s.team[i] && !(s.team[i] === 'rong' && b.dive)) person(s.team[i], i, s, b, t);
+    if (s.team[i] && !(s.team[i] === 'khi' && b.dash)) person(s.team[i], i, s, b, t);
   }
   wall(100, 248, 126, 28);
 
@@ -759,23 +796,6 @@ export function draw(s, b, simDt, realDt = simDt) {
     g.restore();
   }
 
-  if (b.fence > 0) {
-    const q = Math.min(1, b.fence * 2, (6 - b.fence) * 4 + 0.05);
-    const X = px(b.fenceX);
-    for (let i = 0; i < 5; i++) {
-      const x = X - 12 + i * 6;
-      const y = 354 + i * 8;
-      const h = (46 + rnd(i, 3) * 16) * q;
-      curve(g, '#16260f', 7, x, y, x - 13, y - h * 0.6, x + 3, y - h);
-      curve(g, i % 2 ? '#4a7a34' : '#3a642c', 4.6, x, y, x - 13, y - h * 0.6, x + 3, y - h);
-      for (let u = 1; u < 4; u++) {
-        poly(g, '#8ab85a', x - 7, y - (h * u) / 4 - 3, x - 7, y - (h * u) / 4 + 3, x + 5, y - (h * u) / 4 - 1);
-      }
-      el(g, x + 3, y - h, 5, 4.6, '#5a1420');
-      el(g, x + 3, y - h, 3.9, 3.5, '#e8506a');
-    }
-  }
-
   for (const f of [...b.foes].sort((p, q) => p.z - q.z)) {
     const x = px(f.x);
     const y = lane(f.z);
@@ -785,7 +805,7 @@ export function draw(s, b, simDt, realDt = simDt) {
     if (x > R + w) continue;
 
     const meta = animMeta(f.type);
-    const hasAnim = !!PIC[`anim/${f.type}`];
+    const hasAnim = !!sheetOf(f.type);
     const bump = Math.max(0, 1 - f.hurt / 0.12);
     const since = t - (f.lunge ?? -9);
     const sinceTrick = t - (f.trickT ?? -9);
@@ -805,12 +825,12 @@ export function draw(s, b, simDt, realDt = simDt) {
 
     g.globalAlpha = 0.3;
     el(g, x, y, w * 0.4 * (f.y ? 0.7 : 1), 4 + f.size, '#0c1408');
-    g.globalAlpha = f.type === 'ma' ? 0.88 : 1;
+    g.globalAlpha = f.type === 'soi' ? 0.9 : 1;
 
     g.save();
     if (hasAnim) {
       g.translate(x - jab * 5 + bump * 3, y - f.y * U);
-      const dir = LEFT[f.type] ? 1 : -1;
+      const dir = TURN[f.type] ? -1 : 1;
       if (!quiet && bump > 0) g.scale(dir * (1 + bump * 0.1), 1 - bump * 0.08);
       else if (dir < 0) g.scale(-1, 1);
       drawChar(f.type, frameIdx, w, h, 0.5);
@@ -822,7 +842,7 @@ export function draw(s, b, simDt, realDt = simDt) {
     } else {
       g.translate(x - jab * 9 + bump * 3, y - f.y * U - (f.y ? Math.sin(f.t * 3) * 5 : Math.abs(st) * 3.2));
       g.rotate(st * 0.055 - jab * 0.16 + bump * 0.05);
-      const dir = LEFT[f.type] ? 1 : -1;
+      const dir = TURN[f.type] ? -1 : 1;
       if (!quiet && bump > 0) g.scale(dir * (1 + bump * 0.12), 1 - bump * 0.09);
       else if (dir < 0) g.scale(-1, 1);
       g.drawImage(im, -w / 2, -h, w, h);
@@ -860,11 +880,7 @@ export function draw(s, b, simDt, realDt = simDt) {
       }
     }
     if (f.slow > 0) {
-      const u = x + w * 0.4;
-      const v = top + 2;
-      el(g, u, v, 5.6, 5.6, '#4a3010');
-      el(g, u, v, 4.5, 4.5, PAPER);
-      line(g, INK, 1, u, v - 3, u, v, u + 2.2, v);
+      text(g, 'z', x + w * 0.4, top + 2 + Math.sin(t * 4) * 2, 13, '#fff4c8', { edge: '#2a3a6a' });
     }
     if (!f.boss && f.hp < f.max) {
       rr(g, x - 15, top - 7, 30, 5.6, 2.8, '#1a120c');
@@ -880,19 +896,9 @@ export function draw(s, b, simDt, realDt = simDt) {
     }
   }
 
-  if (b.stop > 0) {
-    g.globalAlpha = Math.min(1, b.stop) * 0.22;
-    g.fillStyle = '#ffe9a8';
-    g.fillRect(-DX, T, R + DX + 4, B - T);
-    g.globalAlpha = Math.min(1, b.stop);
-    g.beginPath();
-    g.arc(300, 200, 44, 0, 7);
-    g.strokeStyle = '#ffe48a';
-    g.lineWidth = 4;
-    g.stroke();
-    line(g, '#ffe48a', 3.4, 300, 170, 300, 200, 320, 206);
-    g.globalAlpha = 1;
-  }
+  if (b.fence > 0) { const q = Math.min(1, b.fence * 2, (6 - b.fence) * 4 + 0.05), X = px(b.fenceX); for (let i = 0; i < 6; i++) { const x = X - 26 + i * 7, y = 352 + i * 8, h = (54 + rnd(i, 3) * 14) * q, u = x + h * 0.42, v = y - h; poly(g, '#2a2410', x - 5, y + 2, x + 5, y + 2, u + 6, v + 6, u + 5, v - 12, u - 4, v + 2); poly(g, i % 2 ? '#8aa84a' : '#a4b858', x - 3.4, y, x + 3.4, y, u + 4, v + 6, u - 2.6, v + 3); poly(g, '#fff0c0', u - 2.6, v + 3, u + 4, v + 6, u + 4, v - 9); for (const m of [0.3, 0.62]) line(g, '#4a5a20', 1.3, x + h * 0.42 * m - 3.4, y - h * m, x + h * 0.42 * m + 3.6, y - h * m + 1.5); } }
+
+  if (b.stop > 0) { g.globalAlpha = Math.min(1, b.stop) * 0.22; g.fillStyle = '#ffe9a8'; g.fillRect(-DX, T, R + DX + 4, B - T); for (let i = 0; i < 7; i++) { const m = (t * 0.35 + i / 7) % 1; g.globalAlpha = Math.min(1, b.stop) * Math.sin(m * Math.PI); at(g, 190 + m * 230, 270 - Math.sin(m * 7 + i) * 26 - i * 9, Math.sin(t * 3 + i) * 0.3, () => { g.scale(1.6, 1.6); note(i % 2 ? '#ffd23e' : '#fff0b8'); }); } g.globalAlpha = 1; }
 
   if (b.loaf) {
     const x = px(b.loaf.x);
@@ -902,31 +908,16 @@ export function draw(s, b, simDt, realDt = simDt) {
     at(g, x, 358 - Math.abs(Math.sin(b.loaf.x * 1.3)) * 8, b.loaf.x * 0.8, () => loaf(g, 26));
   }
 
-  if (b.dive) {
-    const x = px(b.dive.x);
-    const y = 238 - Math.sin(b.dive.x * 0.3) * 20;
-    const im = PIC.rong;
-    const h = 92;
-    const w = (h * im.width) / im.height;
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 12; i++) {
-      const q = i / 12;
-      g.globalAlpha = 0.85 - q * 0.45;
-      el(
-        g,
-        x + 24 - q * 40,
-        y - 20 + q * 125,
-        6 + q * 20,
-        6 + q * 15,
-        ['#ffd060', '#f08020', '#c03a10'][(i + Math.floor(t * 20)) % 3],
-      );
-    }
-    g.restore();
-    at(g, x, y, 0.12, () => drawChar('rong', 4 + (Math.floor(t * 10) % 4), w, h, 0.5));
-  }
+  if (b.dive) { const x = px(b.dive.x), y = 300; g.save(); g.translate(x, y); g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { g.globalAlpha = 0.3 - i * 0.06; moon(-16 * i - 8, 104 - i * 6, '#2aa050', 24); } g.restore(); g.save(); g.translate(x, y); moon(0, 108, '#0e4a2a', 25); moon(1, 102, '#48c86a', 19); moon(5, 95, '#f0ffc0', 8); g.restore(); if (Math.random() < 0.8) add({ k: 'bit', x, y: y - 80 + Math.random() * 160, vx: -60, vy: -40, r: 2 + Math.random() * 2, c: Math.random() < 0.5 ? '#ffd23e' : '#8af08a', life: 0.5, a: 0 }); }
+
+  if (b.tide) { const x = px(b.tide.x), top = 78 + Math.sin(t * 9) * 4, wave = (d, c) => { g.beginPath(); g.moveTo(-120, 0); g.bezierCurveTo(-70, -8, -46, -top + d, -4, -top + d); g.bezierCurveTo(26 - d, -top + d, 36 - d, -top * 0.6, 14, -top * 0.52); g.bezierCurveTo(16 - d, -top * 0.72, -10, -top * 0.66, 2 - d, -top * 0.3); g.quadraticCurveTo(12 - d, -8, 40 - d, 0); g.closePath(); g.fillStyle = c; g.fill(); }; g.save(); g.translate(x, 392); g.globalAlpha = 0.95; wave(-3, '#103a70'); wave(0, '#2a7ad0'); wave(9, '#5ab4f0'); for (const [q, c] of /** @type {[number, string][]} */ ([[0.86, '#a8dcff'], [0.66, '#2a7ad0'], [0.44, '#a8dcff'], [0.24, '#2a7ad0']])) curve(g, c, 2.6, -96 * q - 8, -3, -44 * q, -top * q * 0.95, 3 - q * 4, -top * q + 12); for (let i = 0; i < 7; i++) el(g, -92 + i * 21 + Math.sin(t * 11 + i * 2) * 3, -3, 13, 5.5, '#dff4ff'); for (let i = 0; i < 9; i++) el(g, -8 + i * 5.4 + Math.sin(t * 13 + i) * 2, -top + 2 + i * i * 0.62, 6 - i * 0.3, 5, '#f2fbff'); g.restore(); }
+
+  if (b.dash) { const im = PIC.khi, h = 82, frame = Math.floor(t * 12) % 8, w = h * im.width / im.height; for (let i = 2; i >= 0; i--) { const x = px(b.dash.x - i * 1.5), y = 392 - (i % 2) * 26 - Math.abs(Math.sin(b.dash.x * 1.4 + i)) * 9; g.globalAlpha = 0.3; el(g, x, y, 26, 5, '#0c1408'); g.globalAlpha = 0.28; at(g, x - 20, y, 0, () => drawChar('khi', frame + i, w, h)); g.globalAlpha = 1; at(g, x, y, 0, () => drawChar('khi', frame + i, w, h)); } }
+
+  if (b.smoke > 0) { for (let i = 0; i < 16; i++) { const m = (t * 0.22 + rnd(i, 5)) % 1, R0 = 16 + m * 24; g.globalAlpha = Math.min(1, b.smoke) * Math.sin(m * Math.PI) * 0.36; el(g, 215 + rnd(i, 2) * 200 + Math.sin(t + i) * 8, 392 - m * 78, R0, R0 * 0.7, i % 3 ? '#a860e0' : '#d8a0ff'); } g.globalAlpha = 1; }
 
   for (const q of b.shots) {
+    if (q.kind === 'smash') { const m = Math.min(1, q.t / q.dur), x = px(q.f.x), y = lane(q.f.z) - 40 - (1 - m * m) * 260; at(g, x, y, m * 0.9 - 0.9, () => { trail(Math.PI / 2 + 0.9 - m * 0.9, '#ff7a1a', 30, 90); rr(g, -5, -78, 10, 60, 4, INK); rr(g, -3, -76, 6, 58, 3, '#9a5a30'); rr(g, -34, -24, 68, 40, 7, INK); rr(g, -31, -21, 62, 34, 5, '#7a6a66'); rr(g, -31, -21, 62, 11, 5, '#a89a92'); star(g, 0, -3, 12, '#ffb040', 0, 8, 0.6); }); continue; }
     if (q.t < 0 || !SHOT[q.kind]) continue;
     const f = q.f;
     const slot = q.kind === 'apple' ? -1 : s.team.indexOf(q.kind);
@@ -941,7 +932,7 @@ export function draw(s, b, simDt, realDt = simDt) {
       const tx = f && !f.dead ? f.x : (q.lx ?? q.x);
       const x1 = px(tx);
       const y1 = f && !f.dead ? midY(f) : py(q.ly ?? 0) - 18;
-      const arc = q.kind === 'la' ? 14 : 44;
+      const arc = isBow(q.kind) ? 14 : 44;
       x = x0 + (x1 - x0) * m;
       y = y0 + (y1 - y0) * m - Math.sin(m * Math.PI) * arc;
       a = Math.atan2(y1 - y0 - Math.cos(m * Math.PI) * Math.PI * arc, x1 - x0);
@@ -1143,7 +1134,7 @@ export function portrait(canvas, id, big = false) {
     k.fillStyle = '#fff4c033';
     k.fillRect(0, 0, w, h);
     const z = Math.min((h * 0.94) / im.height, (w * 0.82) / im.width);
-    k.drawImage(im, (w - im.width * z) / 2, h - im.height * z + (id in FEET ? 4 : -h * 0.03), im.width * z, im.height * z);
+    k.drawImage(im, (w - im.width * z) / 2, h - im.height * z + -h * 0.03, im.width * z, im.height * z);
     return;
   }
 
@@ -1153,15 +1144,23 @@ export function portrait(canvas, id, big = false) {
   k.fillStyle = f;
   k.fillRect(0, 0, w, h);
   const [cx, cy, cw] = {
-    noi: [0.37, 0.42, 0.76],
-    la: [0.42, 0.42, 0.68],
-    bot: [0.52, 0.5, 1.12],
-    coc: [0.63, 0.5, 0.84],
-    may: [0.42, 0.36, 0.66],
-    gai: [0.33, 0.36, 0.56],
-    tic: [0.42, 0.36, 0.95],
-    rong: [0.68, 0.31, 0.76],
-  }[id];
+    noi: [0.54, 0.42, 0.8],
+    la: [0.56, 0.4, 0.86],
+    bot: [0.55, 0.42, 0.9],
+    coc: [0.52, 0.4, 0.72],
+    sen: [0.53, 0.37, 0.78],
+    hac: [0.5, 0.31, 0.76],
+    kiem: [0.59, 0.38, 0.76],
+    no: [0.55, 0.39, 0.76],
+    thuy: [0.58, 0.37, 0.72],
+    sao: [0.55, 0.38, 0.86],
+    meo: [0.57, 0.37, 0.76],
+    ren: [0.5, 0.39, 0.74],
+    thuoc: [0.6, 0.4, 0.84],
+    trong: [0.67, 0.4, 0.72],
+    khi: [0.64, 0.38, 0.7],
+    rong: [0.6, 0.38, 0.72],
+  }[id] || [0.5, 0.4, 0.8];
   const z = w / (cw * im.width);
   k.drawImage(im, w / 2 - cx * im.width * z, h / 2 - cy * im.height * z, im.width * z, im.height * z);
 }
