@@ -161,14 +161,20 @@ export function openTell(ctx) {
 }
 
 /**
- * Open the settings dialog (mute, UTF-8 export/import, wipe).
- * @param {{ getState: () => any, onImport: (raw: Record<string, any>) => void, onWipe: () => void }} ctx
+ * Open the settings dialog (mute, volume sliders, UTF-8 export/import, wipe).
+ * @param {{ getState: () => any, onImport: (raw: Record<string, any>) => void, onWipe: () => void, onSave?: () => void }} ctx
  */
 export function openMenu(ctx) {
   const s = ctx.getState();
+  const sfxPct = Math.round((s.sfxVol ?? 0.8) * 100);
+  const bgmPct = Math.round((s.bgmVol ?? 0.35) * 100);
   ask(
     `<h2>Cài đặt</h2>` +
       `<button id="snd">${s.mute ? 'Bật âm thanh' : 'Tắt âm thanh'}</button>` +
+      `<div class="vol-box">` +
+      `<label class="vol-row"><span>Hiệu ứng <b id="sfxval">${sfxPct}%</b></span><input id="sfxvol" type="range" min="0" max="100" value="${sfxPct}"></label>` +
+      `<label class="vol-row"><span>Nhạc nền <b id="bgmval">${bgmPct}%</b></span><input id="bgmvol" type="range" min="0" max="100" value="${bgmPct}"></label>` +
+      `</div>` +
       `<h3>Mang tiến trình sang máy khác</h3>` +
       `<p class="note">Chép đoạn chữ này, rồi dán vào ô trên máy kia và bấm Dùng đoạn đã dán.</p>` +
       `<textarea id="code" aria-label="Mã tiến trình" spellcheck="false"></textarea>` +
@@ -184,7 +190,26 @@ export function openMenu(ctx) {
     s.mute = !s.mute;
     A.mute(s.mute);
     put($('snd'), s.mute ? 'Bật âm thanh' : 'Tắt âm thanh');
+    ctx.onSave?.();
   });
+
+  const sfxEl = /** @type {HTMLInputElement} */ ($('sfxvol'));
+  const bgmEl = /** @type {HTMLInputElement} */ ($('bgmvol'));
+  sfxEl.addEventListener('input', () => {
+    const pct = +sfxEl.value;
+    s.sfxVol = pct / 100;
+    put($('sfxval'), `${pct}%`);
+    A.setVolumes(s.sfxVol, s.bgmVol);
+  });
+  sfxEl.addEventListener('change', () => ctx.onSave?.());
+
+  bgmEl.addEventListener('input', () => {
+    const pct = +bgmEl.value;
+    s.bgmVol = pct / 100;
+    put($('bgmval'), `${pct}%`);
+    A.setVolumes(s.sfxVol, s.bgmVol);
+  });
+  bgmEl.addEventListener('change', () => ctx.onSave?.());
 
   $('copy').addEventListener('click', async () => {
     $('code').select();

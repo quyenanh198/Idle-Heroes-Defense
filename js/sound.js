@@ -5,20 +5,108 @@ let a = null;
 /** @type {AudioBuffer | null} */
 let hush = null;
 let on = true;
+let sfxVol = 0.8;
+let bgmVol = 0.35;
+let paused = false;
+let landId = 'rung';
+/** @type {ReturnType<typeof setInterval> | null} */
+let bgmTimer = null;
+let bgmStep = 0;
 /** @type {Record<string, number>} */
 const last = {};
 
+/** @type {Record<string, number[]>} */
+const SCALES = {
+  rung: [261.6, 293.7, 329.6, 392.0, 440.0, 523.3, 440.0, 392.0],
+  dong: [293.7, 329.6, 370.0, 440.0, 493.9, 587.3, 440.0, 329.6],
+  dam: [220.0, 261.6, 293.7, 329.6, 392.0, 329.6, 293.7, 261.6],
+  nui: [329.6, 392.0, 440.0, 523.3, 587.3, 659.3, 523.3, 392.0],
+  gai: [246.9, 293.7, 329.6, 370.0, 440.0, 370.0, 329.6, 293.7],
+  ho: [349.2, 392.0, 440.0, 523.3, 587.3, 698.5, 587.3, 440.0],
+  keo: [392.0, 440.0, 493.9, 587.3, 659.3, 784.0, 659.3, 587.3],
+  sao: [261.6, 329.6, 392.0, 493.9, 587.3, 659.3, 523.3, 392.0],
+};
+
+const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+
+function stopBgm() {
+  if (bgmTimer !== null) {
+    clearInterval(bgmTimer);
+    bgmTimer = null;
+  }
+}
+
+function pluck(f, vol, len) {
+  if (!a || a.state !== 'running' || vol <= 0) return;
+  const t = a.currentTime;
+  const o = a.createOscillator();
+  const g = a.createGain();
+  o.type = bgmStep % 4 === 0 ? 'triangle' : 'sine';
+  o.frequency.setValueAtTime(f, t);
+  ramp(g.gain, vol, t, len);
+  o.connect(g).connect(a.destination);
+  o.start(t);
+  o.stop(t + len);
+}
+
+function syncBgm() {
+  const shouldPlay = !!a && on && !paused && bgmVol > 0 && a.state === 'running';
+  if (!shouldPlay) {
+    stopBgm();
+    return;
+  }
+  if (bgmTimer !== null) return;
+  bgmTimer = setInterval(() => {
+    if (!a || !on || paused || bgmVol <= 0 || a.state !== 'running') {
+      stopBgm();
+      return;
+    }
+    const notes = SCALES[landId] || SCALES.rung;
+    const f = notes[bgmStep % notes.length];
+    const gentle = bgmStep % 8 === 7 ? 0.014 : 0.026;
+    pluck(f, gentle * bgmVol, 0.52);
+    if (bgmStep % 4 === 0) pluck(f * 0.5, 0.014 * bgmVol, 0.85);
+    bgmStep++;
+  }, 560);
+}
+
 export function mute(m) {
   on = !m;
+  syncBgm();
+}
+
+export function setVolumes(sfx, bgm) {
+  if (sfx !== undefined) sfxVol = clamp01(Number(sfx));
+  if (bgm !== undefined) bgmVol = clamp01(Number(bgm));
+  syncBgm();
+}
+
+export function setLand(id) {
+  if (SCALES[id]) landId = id;
+}
+
+export function setPaused(p) {
+  paused = !!p;
+  if (paused) {
+    stopBgm();
+    if (a && a.state === 'running') a.suspend().catch(() => {});
+  } else if (a && a.state === 'suspended') {
+    a.resume().then(syncBgm).catch(() => {});
+  } else {
+    syncBgm();
+  }
 }
 
 export function wake() {
   if (a) {
-    if (a.state === 'suspended') {
-      a.resume().catch(() => {});
+    if (a.state === 'suspended' && !paused) {
+      a.resume().then(syncBgm).catch(() => {});
+    } else {
+      syncBgm();
     }
     return;
   }
+  if (typeof AudioContext === 'undefined') return;
   try {
     a = new AudioContext();
     hush = a.createBuffer(1, a.sampleRate, a.sampleRate);
@@ -26,6 +114,7 @@ export function wake() {
     for (let i = 0; i < d.length; i++) {
       d[i] = Math.random() * 2 - 1;
     }
+    syncBgm();
   } catch {
     a = null;
     hush = null;
@@ -33,26 +122,26 @@ export function wake() {
 }
 
 function ramp(p, v, t, len) {
-  p.setValueAtTime(v, t);
+  p.setValueAtTime(Math.max(0.0009, v), t);
   p.exponentialRampToValueAtTime(0.0008, t + len);
 }
 
 function tone(type, f, to, vol, len, wait = 0) {
-  if (!a) return;
+  if (!a || sfxVol <= 0) return;
   const t = a.currentTime + wait;
   const o = a.createOscillator();
   const g = a.createGain();
   o.type = type;
   o.frequency.setValueAtTime(f, t);
   o.frequency.exponentialRampToValueAtTime(to, t + len);
-  ramp(g.gain, vol, t, len);
+  ramp(g.gain, vol * sfxVol, t, len);
   o.connect(g).connect(a.destination);
   o.start(t);
   o.stop(t + len);
 }
 
 function puff(f, to, vol, len, wait = 0) {
-  if (!a || !hush) return;
+  if (!a || !hush || sfxVol <= 0) return;
   const t = a.currentTime + wait;
   const s = a.createBufferSource();
   const q = a.createBiquadFilter();
@@ -61,7 +150,7 @@ function puff(f, to, vol, len, wait = 0) {
   q.type = 'lowpass';
   q.frequency.setValueAtTime(f, t);
   q.frequency.exponentialRampToValueAtTime(to, t + len);
-  ramp(g.gain, vol, t, len);
+  ramp(g.gain, vol * sfxVol, t, len);
   s.connect(q).connect(g).connect(a.destination);
   s.start(t, Math.random() * 0.4, len);
 }
@@ -115,7 +204,7 @@ const KIND = {
 };
 
 export function play(k) {
-  if (!a || !on || a.state !== 'running') return;
+  if (!a || !on || paused || sfxVol <= 0 || a.state !== 'running') return;
   const entry = KIND[k];
   if (!entry) return;
   const [gap, f] = entry;

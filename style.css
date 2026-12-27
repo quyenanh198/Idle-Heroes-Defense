@@ -182,3 +182,28 @@ dl{display:grid;gap:5px;margin:0}dl>div{display:flex;justify-content:space-betwe
 .relic.locked small {
   color: var(--soft);
 }
+.vol-box {
+  display: grid;
+  gap: 8px;
+  background: #fffaebb0;
+  box-shadow: inset 0 0 0 1.5px #dcc592;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.vol-row {
+  display: grid;
+  gap: 4px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.vol-row span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.vol-row input[type='range'] {
+  width: 100%;
+  accent-color: #14564a;
+  cursor: pointer;
+}
+

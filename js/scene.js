@@ -2,7 +2,7 @@
 // Everything is placed in painting units: the painting is 424 by 480, one rule unit is 26 of them.
 import { INK, PAPER, SUN, TOMATO, PALE, rr, el, poly, line, curve, at, text, rnd, loaf, star } from './art.js';
 import { GATE_X, HEROES, place, short } from './data.js';
-import { gateMax } from './sim.js';
+import { gateMax, synergies } from './sim.js';
 
 const PW = 424;
 const PH = 480;
@@ -96,6 +96,9 @@ const back = {};
 let shake = 0;
 let lost = 0;
 let cleared = null;
+let curLand = null;
+let prevLand = null;
+let landFade = 0;
 const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function setup(canvas) {
@@ -569,6 +572,13 @@ function person(id, i, s, b, t) {
 
   g.save();
   g.translate(p.x, p.y + float - (id === 'may' ? 0 : Math.max(0, breathe) * 0.9));
+  if (synergies(s).length > 0) {
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.16 + 0.04 * Math.sin(t * 2.5 + i);
+    el(g, 0, -h * 0.48, w * 0.46, h * 0.52, i % 2 ? '#ffe082' : '#58e2c8');
+    g.restore();
+  }
   if (b.rush > 0) {
     g.save();
     g.globalCompositeOperation = 'lighter';
@@ -579,6 +589,7 @@ function person(id, i, s, b, t) {
   if (b.fallen > 0) g.rotate(-0.1);
   g.rotate(breathe * 0.012 + (id === 'la' ? -hit * 0.07 : hit * 0.13));
   g.translate(id === 'la' ? -hit * 3 : hit * 5, 0);
+  if (!quiet && hit > 0) g.scale(1 + hit * 0.08, 1 - hit * 0.06);
   const ox = { la: 0.4, noi: 0.42, gai: 0.4, may: 0.44, tic: 0.42, rong: 0.6 }[id] ?? 0.5;
   g.drawImage(im, -w * ox, -h, w, h);
   g.restore();
@@ -610,13 +621,26 @@ export function draw(s, b, simDt, realDt = simDt) {
 
   const t = b.t;
   const id = place(s.wave).id;
+  if (id !== curLand) {
+    prevLand = curLand;
+    curLand = id;
+    landFade = prevLand && !quiet ? 0.6 : 0;
+  }
+  landFade = Math.max(0, landFade - realDt);
   shake = Math.max(0, shake - realDt);
   const j = quiet ? 0 : shake * 9;
 
   g.setTransform(Z * D, 0, 0, Z * D, 0, 0);
   g.imageSmoothingQuality = 'high';
   g.translate(DX + Math.sin(t * 71) * j, DY + Math.cos(t * 83) * j);
-  g.drawImage((back[id] ??= land(id)), 0, 0, PW, PH);
+  if (landFade > 0 && prevLand) {
+    g.drawImage((back[prevLand] ??= land(prevLand)), 0, 0, PW, PH);
+    g.globalAlpha = 1 - landFade / 0.6;
+    g.drawImage((back[id] ??= land(id)), 0, 0, PW, PH);
+    g.globalAlpha = 1;
+  } else {
+    g.drawImage((back[id] ??= land(id)), 0, 0, PW, PH);
+  }
 
   const T = -DY;
   const R = W / Z - DX;
@@ -741,7 +765,9 @@ export function draw(s, b, simDt, realDt = simDt) {
     g.save();
     g.translate(x - jab * 9 + bump * 3, y - f.y * U - (f.y ? Math.sin(f.t * 3) * 5 : Math.abs(st) * 3.2));
     g.rotate(st * 0.055 - jab * 0.16 + bump * 0.05);
-    if (!LEFT[f.type]) g.scale(-1, 1);
+    const dir = LEFT[f.type] ? 1 : -1;
+    if (!quiet && bump > 0) g.scale(dir * (1 + bump * 0.12), 1 - bump * 0.09);
+    else if (dir < 0) g.scale(-1, 1);
     g.drawImage(im, -w / 2, -h, w, h);
     if (bump > 0.35) {
       g.globalCompositeOperation = 'lighter';

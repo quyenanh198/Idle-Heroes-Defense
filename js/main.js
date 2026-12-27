@@ -1,5 +1,5 @@
 // Glue: state lifecycle, UI orchestration, loop, sleep detection and cross-tab safety.
-import { BOONS, MAX_LEVEL, short } from './data.js';
+import { BOONS, MAX_LEVEL, place, short } from './data.js';
 import * as G from './sim.js';
 import * as V from './scene.js';
 import * as A from './sound.js';
@@ -21,6 +21,8 @@ let many = 1;
 let tab = 'team';
 
 A.mute(s.mute);
+A.setVolumes(s.sfxVol, s.bgmVol);
+A.setLand(place(s.wave).id);
 
 let lastWall = Date.now();
 
@@ -54,6 +56,8 @@ function applyImported(raw) {
   externalLock = false;
   warnedExternal = false;
   A.mute(s.mute);
+  A.setVolumes(s.sfxVol, s.bgmVol);
+  A.setLand(place(s.wave).id);
   put($('speed'), `x${s.speed}`);
   resetCrewButtons();
   resetTeamPortraits();
@@ -195,7 +199,7 @@ document.addEventListener('click', (e) => {
   } else if (q.id === 'tell') {
     openTell({ getState: () => s, onTell: handleTell });
   } else if (q.id === 'menu') {
-    openMenu({ getState: () => s, onImport: applyImported, onWipe: handleWipe });
+    openMenu({ getState: () => s, onImport: applyImported, onWipe: handleWipe, onSave: save });
   }
 });
 
@@ -212,10 +216,34 @@ $('cv').addEventListener('pointerdown', (e) => {
 });
 
 addEventListener('keydown', (e) => {
-  if ($('dlg').open || e.ctrlKey || e.metaKey) return;
+  if ($('dlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
+  const target = e.target;
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  ) {
+    return;
+  }
   const n = +e.key;
   if (n >= 1 && n <= 5 && skills[n - 1]) {
     G.cast(s, b, skills[n - 1].id);
+    return;
+  }
+  const key = e.key.toLowerCase();
+  if (key === 's') {
+    const sp = G.nextSpeed(s);
+    put($('speed'), `x${sp}`);
+  } else if (key === 'a') {
+    $('auto').click();
+  } else if (key === 'u') {
+    $('autoup').click();
+  } else if (key === 'q') {
+    document.querySelector('[data-tab=team]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  } else if (key === 'w') {
+    document.querySelector('[data-tab=gate]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  } else if (key === 'e') {
+    document.querySelector('[data-tab=book]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   }
 });
 
@@ -230,6 +258,7 @@ watchExternalSave(() => {
 });
 
 document.addEventListener('visibilitychange', () => {
+  A.setPaused(document.hidden);
   if (document.hidden) save();
   else welcome();
 });
@@ -298,7 +327,9 @@ function frame(now) {
     G.step(s, b, dt);
     if (b.ev.length) {
       for (const ev of b.ev) {
-        if (ev.k === 'speedDrop') {
+        if (ev.k === 'wave') {
+          A.setLand(place(ev.n).id);
+        } else if (ev.k === 'speedDrop') {
           put($('speed'), `x${ev.to}`);
           toast(`Đã tới mốc xa nhất — hạ tốc về x${ev.to}`);
         } else if (ev.k === 'star') {
