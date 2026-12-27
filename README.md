@@ -26,7 +26,7 @@ npm run build    # xuất dist/site/ (Cloudflare) và dist/cong-co-tich.html (1 
 - **Tốc độ x5** mở khóa từ lần kể lại đầu tiên, tự bật `x5` sau khi kể lại và tự hạ về `x2` khi tới mốc cũ `top`.
 - **Tự nâng cấp tướng đang ra trận** (`autoUp`), **ưu tiên mục tiêu** (Gần nhất / Máu dày / Trùm / Bay), **kích duyên đội hình** và **báo tỉ lệ phủ sân** theo từng vị trí.
 - **Nhạc nền ngũ cung** sinh bằng Web Audio theo từng vùng đất, chỉnh riêng âm lượng hiệu ứng & nhạc nền, hiệu ứng chuyển vùng 0,6s, phím tắt (`1-5` chiêu, `S` tốc độ, `A` tự chiêu, `U` tự nâng, `Q/W/E` chuyển tab).
-- **PWA** (`manifest.webmanifest` + `sw.js` phạm vi `./`), đồng bộ đám mây Cloudflare D1 & Bảng xếp hạng qua tài khoản **Chat** (`chat.lazybutts.com/defense/`).
+- **PWA** (`manifest.webmanifest` + `sw.js` phạm vi `./`), đồng bộ đám mây Cloudflare & Bảng xếp hạng qua tài khoản **Chat** (`chat.lazybutts.com/defense/`).
 
 ## Triển khai Cloudflare (`chat.lazybutts.com/defense/`)
 
@@ -36,12 +36,7 @@ npm run build    # xuất dist/site/ (Cloudflare) và dist/cong-co-tich.html (1 
    npm run build
    ```
 
-2. Database D1 `defense-db` đã có sẵn, mã nằm trong `cloud/wrangler.jsonc`. Chỉ khi dựng ở tài khoản khác mới cần tạo lại:
-
-   ```bash
-   npx wrangler d1 create defense-db
-   npx wrangler d1 execute defense-db --remote --file=cloud/schema.sql -c cloud/wrangler.jsonc
-   ```
+2. Bản lưu nằm trong SQLite của Durable Object `DefenseStore` (`cloud/index.js`), giống Chat. Bảng tự tạo ở lần chạy đầu, không cần tạo database.
 
 3. Deploy Worker (yêu cầu Worker `chat` cùng tài khoản Cloudflare để gắn Service Binding `CHAT`):
 
@@ -64,6 +59,6 @@ Mỗi bản lưu trên đám mây ghi kèm mã của trình duyệt đã gửi. 
 | `js/sound.js` | SFX & nhạc nền ngũ cung Web Audio theo vùng đất |
 | `js/ui/` | Các module giao diện (`dom`, `dialogs`, `team`, `gate`, `book`, `hud`) |
 | `js/main.js` | Điều phối vòng lặp, phím tắt, đồng bộ đám mây & đăng ký SW |
-| `cloud/` | Cloudflare Worker (`worker.js`), `schema.sql`, `wrangler.jsonc` |
+| `cloud/` | Cloudflare Worker (`index.js`, `worker.js`), `schema.sql`, `wrangler.jsonc` |
 | `manifest.webmanifest`, `sw.js` | PWA cục bộ phạm vi `./` |
 | `tools/` | `serve.mjs`, `build.mjs`, `gen-art.py`, các bộ kiểm thử |
