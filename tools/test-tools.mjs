@@ -66,6 +66,8 @@ try {
       'dist/site/style.css',
       'dist/site/icon.svg',
       'dist/site/art/noi.webp',
+      'dist/site/art/anim/noi.webp',
+      'dist/site/art/anim/dongho.webp',
       'dist/cong-co-tich.html',
     ];
     for (const rel of required) {

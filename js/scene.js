@@ -3,6 +3,7 @@
 import { INK, PAPER, SUN, TOMATO, PALE, rr, el, poly, line, curve, at, text, rnd, loaf, star } from './art.js';
 import { GATE_X, HEROES, place, short } from './data.js';
 import { gateMax, synergies } from './sim.js';
+import { ANIM } from './anim-data.js';
 
 const PW = 424;
 const PH = 480;
@@ -65,8 +66,8 @@ const get = (n) =>
   });
 
 export const load = () =>
-  Promise.all(
-    [
+  Promise.all([
+    ...[
       'nen-rung',
       'nen-dong',
       'thanh',
@@ -76,10 +77,34 @@ export const load = () =>
     ].map(async (n) => {
       PIC[n] = await get(n).catch(() => get(n));
     }),
-  ).then(() => {
+    ...Object.keys(ANIM).map(async (id) => {
+      PIC[`anim/${id}`] = await get(`anim/${id}`).catch(() => null);
+    }),
+  ]).then(() => {
     PIC.bicon = PIC.bi;
     PIC.keocon = PIC.keo;
+    PIC['anim/bicon'] = PIC['anim/bi'];
+    PIC['anim/keocon'] = PIC['anim/keo'];
   });
+
+const animKey = (id) => (id === 'bicon' ? 'bi' : id === 'keocon' ? 'keo' : id);
+const animMeta = (id) => ANIM[animKey(id)] || null;
+
+function drawChar(id, frameIdx, w, h, ox = 0.5) {
+  const sheet = PIC[`anim/${id}`];
+  const meta = animMeta(id);
+  if (sheet && meta) {
+    const f = quiet ? 0 : ((Math.floor(frameIdx) % meta.frames) + meta.frames) % meta.frames;
+    const drawH = h * (1 + meta.padTop + meta.padBottom);
+    const drawW = (drawH * meta.fw) / meta.fh;
+    const drawX = w * (0.5 - ox) - drawW / 2;
+    const drawY = -h * (1 + meta.padTop);
+    g.drawImage(sheet, f * meta.fw, 0, meta.fw, meta.fh, drawX, drawY, drawW, drawH);
+    return;
+  }
+  const im = PIC[id];
+  if (im) g.drawImage(im, -w * ox, -h, w, h);
+}
 
 let cv;
 let g;
@@ -566,12 +591,18 @@ function person(id, i, s, b, t) {
   const im = PIC[id];
   const h = HERO[id] * p.k;
   const w = (h * im.width) / im.height;
+  const meta = animMeta(id);
   const hit = Math.max(0, 1 - b.swing[i] / 0.22);
   const breathe = Math.sin(t * 2.1 + i * 1.7);
   const float = id === 'may' ? Math.sin(t * 1.8) * 3 - 4 : 0;
+  const actionDur = 0.34;
+  const frameIdx =
+    b.swing[i] < actionDur
+      ? 4 + Math.min(3, Math.floor((b.swing[i] / actionDur) * 4))
+      : Math.floor((t + i * 0.37) * (meta?.fps || 6)) % 4;
 
   g.save();
-  g.translate(p.x, p.y + float - (id === 'may' ? 0 : Math.max(0, breathe) * 0.9));
+  g.translate(p.x, p.y + float);
   if (synergies(s).length > 0) {
     g.save();
     g.globalCompositeOperation = 'lighter';
@@ -587,11 +618,13 @@ function person(id, i, s, b, t) {
     g.restore();
   }
   if (b.fallen > 0) g.rotate(-0.1);
-  g.rotate(breathe * 0.012 + (id === 'la' ? -hit * 0.07 : hit * 0.13));
-  g.translate(id === 'la' ? -hit * 3 : hit * 5, 0);
-  if (!quiet && hit > 0) g.scale(1 + hit * 0.08, 1 - hit * 0.06);
+  if (!PIC[`anim/${id}`]) {
+    g.rotate(breathe * 0.012 + (id === 'la' ? -hit * 0.07 : hit * 0.13));
+    g.translate(id === 'la' ? -hit * 3 : hit * 5, 0);
+    if (!quiet && hit > 0) g.scale(1 + hit * 0.08, 1 - hit * 0.06);
+  }
   const ox = { la: 0.4, noi: 0.42, gai: 0.4, may: 0.44, tic: 0.42, rong: 0.6 }[id] ?? 0.5;
-  g.drawImage(im, -w * ox, -h, w, h);
+  drawChar(id, frameIdx, w, h, ox);
   g.restore();
 
   if (id in FEET && i === 4) {
@@ -751,28 +784,53 @@ export function draw(s, b, simDt, realDt = simDt) {
     const w = (h * im.width) / im.height;
     if (x > R + w) continue;
 
+    const meta = animMeta(f.type);
+    const hasAnim = !!PIC[`anim/${f.type}`];
     const bump = Math.max(0, 1 - f.hurt / 0.12);
     const since = t - (f.lunge ?? -9);
+    const sinceTrick = t - (f.trickT ?? -9);
     const jab = Math.max(0, 1 - since / 0.25);
     const go = f.moving && !(b.stop > 0);
     const st = go ? Math.sin(f.t * (f.boss ? 4 : 8)) : 0;
     const top = y - f.y * U - h;
+
+    let frameIdx;
+    if (since < 0.32) {
+      frameIdx = 4 + Math.min(3, Math.floor((since / 0.32) * 4));
+    } else if (f.boss && sinceTrick < 0.5) {
+      frameIdx = 4 + Math.min(3, Math.floor((sinceTrick / 0.5) * 4));
+    } else {
+      frameIdx = Math.floor(f.t * (meta?.fps || 8)) % 4;
+    }
 
     g.globalAlpha = 0.3;
     el(g, x, y, w * 0.4 * (f.y ? 0.7 : 1), 4 + f.size, '#0c1408');
     g.globalAlpha = f.type === 'ma' ? 0.88 : 1;
 
     g.save();
-    g.translate(x - jab * 9 + bump * 3, y - f.y * U - (f.y ? Math.sin(f.t * 3) * 5 : Math.abs(st) * 3.2));
-    g.rotate(st * 0.055 - jab * 0.16 + bump * 0.05);
-    const dir = LEFT[f.type] ? 1 : -1;
-    if (!quiet && bump > 0) g.scale(dir * (1 + bump * 0.12), 1 - bump * 0.09);
-    else if (dir < 0) g.scale(-1, 1);
-    g.drawImage(im, -w / 2, -h, w, h);
-    if (bump > 0.35) {
-      g.globalCompositeOperation = 'lighter';
-      g.globalAlpha = 0.42 * bump;
+    if (hasAnim) {
+      g.translate(x - jab * 5 + bump * 3, y - f.y * U);
+      const dir = LEFT[f.type] ? 1 : -1;
+      if (!quiet && bump > 0) g.scale(dir * (1 + bump * 0.1), 1 - bump * 0.08);
+      else if (dir < 0) g.scale(-1, 1);
+      drawChar(f.type, frameIdx, w, h, 0.5);
+      if (bump > 0.35) {
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = 0.42 * bump;
+        drawChar(f.type, frameIdx, w, h, 0.5);
+      }
+    } else {
+      g.translate(x - jab * 9 + bump * 3, y - f.y * U - (f.y ? Math.sin(f.t * 3) * 5 : Math.abs(st) * 3.2));
+      g.rotate(st * 0.055 - jab * 0.16 + bump * 0.05);
+      const dir = LEFT[f.type] ? 1 : -1;
+      if (!quiet && bump > 0) g.scale(dir * (1 + bump * 0.12), 1 - bump * 0.09);
+      else if (dir < 0) g.scale(-1, 1);
       g.drawImage(im, -w / 2, -h, w, h);
+      if (bump > 0.35) {
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = 0.42 * bump;
+        g.drawImage(im, -w / 2, -h, w, h);
+      }
     }
     g.restore();
     g.globalAlpha = 1;
@@ -865,7 +923,7 @@ export function draw(s, b, simDt, realDt = simDt) {
       );
     }
     g.restore();
-    at(g, x, y, 0.12, () => g.drawImage(im, -w / 2, -h, w, h));
+    at(g, x, y, 0.12, () => drawChar('rong', 4 + (Math.floor(t * 10) % 4), w, h, 0.5));
   }
 
   for (const q of b.shots) {
