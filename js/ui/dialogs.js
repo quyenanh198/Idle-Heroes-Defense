@@ -270,7 +270,7 @@ export function openMenu(ctx) {
 
 /**
  * Show a binary choice dialog for guest-to-account import or cloud save conflict.
- * @param {{ title: string, text: string, primaryLabel: string, secondaryLabel: string, onPrimary: () => void, onSecondary: () => void }} opts
+ * @param {{ title: string, text: string, primaryLabel: string, secondaryLabel: string, onPrimary: () => void, onSecondary: () => void, onClose?: () => void }} opts
  */
 export function openAccountChoice(opts) {
   ask(
@@ -278,6 +278,7 @@ export function openAccountChoice(opts) {
       `<p class="note" style="text-align:center">${esc(opts.text)}</p>` +
       `<button class="go" id="acct-primary">${esc(opts.primaryLabel)}</button>` +
       `<button id="acct-secondary">${esc(opts.secondaryLabel)}</button>`,
+    opts.onClose,
   );
   $('acct-primary').addEventListener('click', () => {
     closeDialog();

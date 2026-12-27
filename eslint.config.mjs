@@ -3,7 +3,7 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**', '.worktrees/**', '.superpowers/**', 'tools/ve/**'],
+    ignores: ['dist/**', '**/.wrangler/**', 'node_modules/**', '.worktrees/**', '.superpowers/**', 'tools/ve/**'],
   },
   js.configs.recommended,
   {

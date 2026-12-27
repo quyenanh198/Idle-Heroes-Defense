@@ -28,7 +28,7 @@ npm run anim:build # dựng xương & kết xuất 32 sprite sheet hoạt ảnh 
 - **Tốc độ x5** mở khóa từ lần kể lại đầu tiên, tự bật `x5` sau khi kể lại và tự hạ về `x2` khi tới mốc cũ `top`.
 - **Tự nâng cấp tướng đang ra trận** (`autoUp`), **ưu tiên mục tiêu** (Gần nhất / Máu dày / Trùm / Bay), **kích duyên đội hình** và **báo tỉ lệ phủ sân** theo từng vị trí.
 - **Nhạc nền ngũ cung** sinh bằng Web Audio theo từng vùng đất, chỉnh riêng âm lượng hiệu ứng & nhạc nền, hiệu ứng chuyển vùng 0,6s, phím tắt (`1-5` chiêu, `S` tốc độ, `A` tự chiêu, `U` tự nâng, `Q/W/E` chuyển tab).
-- **PWA** (`manifest.webmanifest` + `sw.js` phạm vi `./`), đồng bộ đám mây Cloudflare D1 & Bảng xếp hạng qua tài khoản **Chat** (`chat.lazybutts.com/defense/`).
+- **PWA** (`manifest.webmanifest` + `sw.js` phạm vi `./`), đồng bộ đám mây Cloudflare & Bảng xếp hạng qua tài khoản **Chat** (`chat.lazybutts.com/defense/`).
 
 ## Triển khai Cloudflare (`chat.lazybutts.com/defense/`)
 
@@ -38,12 +38,7 @@ npm run anim:build # dựng xương & kết xuất 32 sprite sheet hoạt ảnh 
    npm run build
    ```
 
-2. Tạo database D1 và cập nhật `database_id` vào `cloud/wrangler.jsonc`:
-
-   ```bash
-   npx wrangler d1 create defense-db
-   npx wrangler d1 execute defense-db --remote --file=cloud/schema.sql
-   ```
+2. Bản lưu nằm trong SQLite của Durable Object `DefenseStore` (`cloud/index.js`), giống Chat. Bảng tự tạo ở lần chạy đầu, không cần tạo database.
 
 3. Deploy Worker (yêu cầu Worker `chat` cùng tài khoản Cloudflare để gắn Service Binding `CHAT`):
 
@@ -51,11 +46,9 @@ npm run anim:build # dựng xương & kết xuất 32 sprite sheet hoạt ảnh 
    npx wrangler deploy -c cloud/wrangler.jsonc
    ```
 
-4. **Lưu ý nhỏ ở repo `quyenanh198/Chat`** (`web/public/sw.js`): thêm `'/defense'` vào danh sách bỏ qua điều hướng để Service Worker gốc của Chat không ghi đè cache `/` khi người dùng mở `/defense/`:
+4. Repo `quyenanh198/Chat` có nút 🏰 mở game và `web/public/sw.js` bỏ qua `/defense`.
 
-   ```js
-   if (['/farm', '/mahjong', '/blockpuzzle', '/gunny', '/garden', '/worms', '/serpent', '/pond', '/defense'].some((prefix) => pathname.startsWith(prefix))) return;
-   ```
+Mỗi bản lưu trên đám mây ghi kèm mã của trình duyệt đã gửi. Nhờ đó game chỉ hỏi chọn bản lưu khi có máy khác chơi tiếp.
 
 ## Mã nguồn
 
@@ -70,7 +63,7 @@ npm run anim:build # dựng xương & kết xuất 32 sprite sheet hoạt ảnh 
 | `js/ui/` | Các module giao diện (`dom`, `dialogs`, `team`, `gate`, `book`, `hud`) |
 | `js/main.js` | Điều phối vòng lặp, phím tắt, đồng bộ đám mây & đăng ký SW |
 | `art/anim/` | 32 sprite sheet WebP 8 khung kết xuất bằng Blender 4.0 |
-| `cloud/` | Cloudflare Worker (`worker.js`), `schema.sql`, `wrangler.jsonc` |
+| `cloud/` | Cloudflare Worker (`index.js`, `worker.js`), `schema.sql`, `wrangler.jsonc` |
 | `manifest.webmanifest`, `sw.js` | PWA cục bộ phạm vi `./` |
 | `docs/blender-animation-pipeline.md` | Tài liệu kỹ thuật pipeline rigging & kết xuất Blender |
 | `tools/` | `blender-animate.py`, `pack-anims.py`, `serve.mjs`, `build.mjs`, `gen-art.py`, các bộ kiểm thử |

@@ -2,7 +2,6 @@
 const CACHE_NAME = 'cong-co-tich-v3';
 const PRECACHE = [
   './',
-  './index.html',
   './style.css',
   './app.js',
   './icon.svg',

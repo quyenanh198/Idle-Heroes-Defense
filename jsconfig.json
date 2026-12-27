@@ -11,6 +11,6 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["js/**/*.js", "tools/**/*.mjs", "cloud/**/*.js"],
+  "include": ["js/**/*.js", "tools/**/*.mjs", "cloud/**/*.js", "cloud/env.d.ts"],
   "exclude": ["tools/ve/**", "dist/**", "node_modules/**"]
 }

@@ -1,8 +1,9 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "defense",
-  "main": "worker.js",
+  "main": "index.js",
   "compatibility_date": "2026-01-01",
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [
     {
       "pattern": "chat.lazybutts.com/defense",
@@ -18,13 +19,8 @@
     "binding": "ASSETS",
     "run_worker_first": ["/defense", "/defense/api/*"]
   },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "defense-db",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
-    }
-  ],
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "DefenseStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DefenseStore"] }],
   "services": [
     {
       "binding": "CHAT",

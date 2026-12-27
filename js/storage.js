@@ -75,6 +75,9 @@ function openChannel() {
   return null;
 }
 
+// A page hears its own messages, because it writes and listens on two channel objects.
+const PAGE = `${Date.now()}-${Math.random()}`;
+
 /** @type {BroadcastChannel | null} */
 let writeChannel = null;
 
@@ -106,7 +109,7 @@ export function saveLocal(save, userId = null) {
     localStorage.setItem(key, payload);
     save.last = now;
     writeChannel ??= openChannel();
-    writeChannel?.postMessage({ key, payload });
+    writeChannel?.postMessage({ key, payload, page: PAGE });
     return true;
   } catch {
     return false;
@@ -162,7 +165,7 @@ export function watchExternalSave(onChange, getKey = () => STORAGE_KEY) {
   if (ch) {
     const onMsg = (event) => {
       const msg = event?.data;
-      if (msg && msg.key === getKey() && typeof msg.payload === 'string' && msg.payload) {
+      if (msg && msg.page !== PAGE && msg.key === getKey() && typeof msg.payload === 'string' && msg.payload) {
         onChange(msg.payload);
       }
     };
@@ -178,6 +181,27 @@ export function watchExternalSave(onChange, getKey = () => STORAGE_KEY) {
 }
 
 // ---------- Cloudflare / Chat cloud sync ----------
+
+let device = '';
+
+/**
+ * A random name for this browser. It tells a save this device sent, but never heard back about, from one made elsewhere.
+ * @returns {string}
+ */
+export function deviceId() {
+  if (device) return device;
+  const key = `${STORAGE_KEY}:device`;
+  try {
+    device = localStorage.getItem(key) || '';
+    if (!device) {
+      device = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+      localStorage.setItem(key, device);
+    }
+  } catch {
+    device ||= PAGE;
+  }
+  return device;
+}
 
 const canCloud = () =>
   typeof fetch === 'function' &&
@@ -203,7 +227,7 @@ export async function fetchMe() {
 
 /**
  * Fetch the signed-in user's cloud save and revision.
- * @returns {Promise<{ save: Record<string, any> | null, rev: number, updatedAt: number | null } | null>}
+ * @returns {Promise<{ save: Record<string, any> | null, rev: number, updatedAt: number | null, device: string } | null>}
  */
 export async function fetchCloudSave() {
   if (!canCloud()) return null;
@@ -215,6 +239,7 @@ export async function fetchCloudSave() {
       save: data?.save ?? null,
       rev: Number(data?.rev) || 0,
       updatedAt: data?.updatedAt ?? null,
+      device: String(data?.device ?? ''),
     };
   } catch {
     return null;
@@ -226,7 +251,7 @@ export async function fetchCloudSave() {
  * @param {Record<string, any>} save
  * @param {number} baseRev
  * @param {{ keepalive?: boolean }} [opts]
- * @returns {Promise<{ ok: boolean, status: number, rev?: number, updatedAt?: number, serverSave?: Record<string, any>, serverRev?: number }>}
+ * @returns {Promise<{ ok: boolean, status: number, rev?: number, updatedAt?: number, serverSave?: Record<string, any>, serverRev?: number, serverDevice?: string }>}
  */
 export async function pushCloudSave(save, baseRev, opts = {}) {
   if (!canCloud()) return { ok: false, status: 0 };
@@ -236,7 +261,7 @@ export async function pushCloudSave(save, baseRev, opts = {}) {
       credentials: 'include',
       keepalive: !!opts.keepalive,
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ save, baseRev }),
+      body: JSON.stringify({ save, baseRev, device: deviceId() }),
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 409) {
@@ -245,6 +270,7 @@ export async function pushCloudSave(save, baseRev, opts = {}) {
         status: 409,
         serverSave: data?.serverSave,
         serverRev: Number(data?.serverRev) || 0,
+        serverDevice: String(data?.serverDevice ?? ''),
       };
     }
     if (!res.ok) return { ok: false, status: res.status };
