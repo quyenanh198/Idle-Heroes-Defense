@@ -20,11 +20,13 @@ const indexHtml = await readFile(p('index.html'), 'utf8');
 const styleCss = await readFile(p('style.css'), 'utf8');
 const iconSvg = await readFile(p('icon.svg'), 'utf8');
 const artFiles = (await readdir(p('art'))).filter((f) => f.endsWith('.webp')).sort();
+const animDir = p('art/anim');
+const animFiles = (await readdir(animDir).catch(() => [])).filter((f) => f.endsWith('.webp')).sort();
 
 // 1. Static directory build: dist/site/
 const siteDir = p('dist/site');
 await rm(siteDir, { recursive: true, force: true });
-await mkdir(resolve(siteDir, 'art'), { recursive: true });
+await mkdir(resolve(siteDir, 'art/anim'), { recursive: true });
 
 await writeFile(resolve(siteDir, 'app.js'), bundleJs);
 await writeFile(resolve(siteDir, 'style.css'), styleCss);
@@ -38,6 +40,9 @@ await writeFile(
 for (const file of artFiles) {
   await copyFile(p(`art/${file}`), resolve(siteDir, `art/${file}`));
 }
+for (const file of animFiles) {
+  await copyFile(resolve(animDir, file), resolve(siteDir, `art/anim/${file}`));
+}
 
 // 2. Single-file offline build: dist/cong-co-tich.html
 const iconB64 = Buffer.from(iconSvg).toString('base64');
@@ -45,6 +50,9 @@ const iconB64 = Buffer.from(iconSvg).toString('base64');
 const pics = {};
 for (const file of artFiles) {
   pics[file.slice(0, -5)] = `data:image/webp;base64,${(await readFile(p(`art/${file}`))).toString('base64')}`;
+}
+for (const file of animFiles) {
+  pics[`anim/${file.slice(0, -5)}`] = `data:image/webp;base64,${(await readFile(resolve(animDir, file))).toString('base64')}`;
 }
 
 const singleHtml = indexHtml
