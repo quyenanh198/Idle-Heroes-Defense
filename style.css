@@ -40,7 +40,26 @@ h2,h3,p{margin:0}h2{font-weight:900;font-size:24px;line-height:1.15}h3{font-weig
 .tell{border:16px solid transparent;border-image:var(--green) 19 fill/16px;color:#fdf3d6;display:grid;gap:9px}.tell p{color:#dfe4c8;font-weight:600;font-size:14px}.tell .go{border-image-source:var(--amber);font-size:16px}.tell .go:disabled{border-image-source:var(--stone);color:#7a6a50}
 
 dialog{border:0;padding:0;background:none;color:var(--ink);width:min(400px,calc(100vw - 24px));max-height:calc(100dvh - 20px);overflow:visible}dialog::backdrop{background:#041a15c8}
-dialog>.stack{display:grid;gap:11px;padding:20px 18px 18px;border-radius:22px;max-height:calc(100dvh - 20px);overflow:auto;background:var(--corner) center/100% 100% no-repeat,linear-gradient(#fdf5e0,#f3e4c0);background:linear-gradient(#fdf5e0,#f3e4c0);box-shadow:0 0 0 2px #7a5a24,0 0 0 5px #0c3b32,0 0 0 7px var(--gold),0 14px 30px #000a}dialog>.stack::after{content:"";position:absolute;inset:3px;border:46px solid transparent;border-image:var(--corner) 46;pointer-events:none}
+dialog>.stack {
+  display: grid;
+  gap: 11px;
+  padding: 20px 18px 18px;
+  border-radius: 22px;
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  position: relative;
+  background: linear-gradient(#fdf5e0, #f3e4c0);
+  box-shadow: 0 0 0 2px #7a5a24, 0 0 0 5px #0c3b32, 0 0 0 7px var(--gold), 0 14px 30px #000a;
+}
+dialog::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 46px solid transparent;
+  border-image: var(--corner) 46;
+  pointer-events: none;
+  z-index: 2;
+}
 dialog .go{border-image-source:var(--amber);font-size:18px}dialog button{min-height:50px}dialog .big{font-size:32px;font-weight:900;display:flex;align-items:center;gap:8px;justify-content:center}dialog .big svg{width:36px;height:36px}dialog h2{text-align:center}
 .close{position:absolute;right:-9px;top:-9px;width:46px;height:46px;min-height:0!important;padding:0;border:2.500px solid var(--gold);border-image:none;border-radius:50%;background:linear-gradient(#14564a,#0a3a31);color:#fff3d0;z-index:3;box-shadow:0 0 0 2px #06231c,0 3px 8px #0008}.close svg{width:22px;height:22px;display:block;margin:auto}
 .hero-big{width:calc(100% + 36px);height:min(236px,33dvh);display:block;margin:-20px -18px 0;border-radius:22px 22px 0 0}.plate{border:16px solid transparent;border-image:var(--green) 19 fill/16px;color:#fff3d0;font-size:25px;justify-self:center;min-width:200px;margin:-32px 0 0;position:relative;line-height:.9;padding:0 14px}.say{font-style:italic;text-align:center;font-weight:700}
@@ -48,7 +67,17 @@ dialog .go{border-image-source:var(--amber);font-size:18px}dialog button{min-hei
 dl{display:grid;gap:5px;margin:0}dl>div{display:flex;justify-content:space-between;align-items:center;gap:14px;background:#fffaebb0;box-shadow:inset 0 0 0 1.500px #e4d2a4;border-radius:10px;padding:6px 11px}dt{color:#4e3e28;font-weight:700;white-space:nowrap}dd{margin:0;font-weight:900;text-align:right}
 .two{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}textarea{width:100%;height:74px;font:12px/1.4 ui-monospace,monospace;border:2px solid var(--line);border-radius:10px;padding:8px;background:#fffdf4;color:var(--ink)}.danger{border-image-source:var(--red);color:#fff6e4}
 
-@media (max-width:600px),(max-height:480px){#hud #pagebox{display:none}}
+@media (max-width:600px),(max-height:480px){
+  #hud #pagebox {
+    height: 32px;
+    padding: 0 9px 0 4px;
+    font-size: 14px;
+  }
+  #hud #pagebox svg {
+    width: 20px;
+    height: 20px;
+  }
+}
 @media (min-height:1000px) and (max-aspect-ratio:1/1){#app{grid-template-rows:min(60dvh,112vw,700px) minmax(0,1fr)}}
 @media (min-width:760px) and (min-aspect-ratio:1/1){body{background:radial-gradient(circle at 35% 40%,#12564a,#05201a)}#app{grid-template-rows:none;grid-template-columns:min(89dvh,58vw) minmax(330px,480px);max-width:none;justify-content:center}#panel{box-shadow:-3px 0 0 #c99a45}.skill{flex-basis:74px}#auto{flex-basis:108px;min-height:74px;font-size:17px}#skills{bottom:12px;gap:9px}#gatebox{bottom:100px;left:12px;width:180px}}
 @media (max-height:480px) and (orientation:landscape){#app{grid-template-rows:none;grid-template-columns:min(90dvh,54vw) minmax(300px,480px);max-width:none;justify-content:center}.skill{flex-basis:50px}#auto{flex-basis:76px;min-height:50px;font-size:13px}#gatebox{bottom:64px;left:7px;width:120px}#boss{top:62px}}
