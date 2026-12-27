@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { HEROES, BOONS, PLACES, FOES, TASKS, RELICS, MAX_LEVEL, foeGold, short } from '../js/data.js';
+import { ANIM } from '../js/anim-data.js';
 import * as G from '../js/sim.js';
 
 let passed = 0;
@@ -585,6 +586,22 @@ ok('infinite repeating tasks continue after 23 story tasks', () => {
     s.chestsOpened += 1000;
     const claimed = G.claimTask(s);
     assert(claimed > 0, `expected repeating task ${s.task} claimable`);
+  }
+});
+
+ok('Blender animation sprite sheets and metadata exist for all 32 characters', () => {
+  const expected = new Set([
+    ...HEROES.map((h) => h.id),
+    ...Object.keys(FOES).filter((id) => id !== 'bicon' && id !== 'keocon'),
+    ...PLACES.map((p) => p.boss.id),
+  ]);
+  assert.equal(expected.size, 32);
+  for (const id of expected) {
+    const meta = ANIM[id];
+    assert(meta, `missing ANIM metadata for ${id}`);
+    assert.equal(meta.frames, 8, `expected 8 frames for ${id}`);
+    assert(meta.fw > 0 && meta.fh > 0 && meta.fps > 0, `invalid dims/fps for ${id}`);
+    assert(existsSync(`art/anim/${id}.webp`), `missing Blender sprite sheet art/anim/${id}.webp`);
   }
 });
 

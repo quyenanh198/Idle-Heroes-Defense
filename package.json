@@ -9,7 +9,8 @@
     "test:quick": "node tools/check.mjs quick && node tools/test-storage.mjs && node tools/test-tools.mjs && node tools/test-worker.mjs",
     "lint": "eslint js tools cloud",
     "typecheck": "tsc -p jsconfig.json --noEmit",
-    "build": "node tools/build.mjs"
+    "build": "node tools/build.mjs",
+    "anim:build": "blender --background --python tools/blender-animate.py && python3 tools/pack-anims.py"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

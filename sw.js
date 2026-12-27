@@ -1,5 +1,5 @@
 // Service worker scoped to ./ (works at both / and /defense/).
-const CACHE_NAME = 'cong-co-tich-v2';
+const CACHE_NAME = 'cong-co-tich-v3';
 const PRECACHE = [
   './',
   './index.html',
