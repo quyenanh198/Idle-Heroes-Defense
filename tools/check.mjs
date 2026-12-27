@@ -127,7 +127,7 @@ ok('the gate falls, the story steps back, the fight goes on', () => {
   for (let i = 0; i < 30 * 90; i++) {
     b.ev.length = 0;
     G.step(s, b, 1 / 30);
-    fell += b.ev.some((e) => e.k === 'fall');
+    fell += b.ev.some((e) => e.k === 'fall') ? 1 : 0;
   }
   assert(fell >= 1 && s.wave < 40);
 });

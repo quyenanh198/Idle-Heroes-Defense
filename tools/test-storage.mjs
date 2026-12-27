@@ -34,14 +34,14 @@ ok('decodeSave returns null on empty, corrupt or invalid saves', () => {
 ok('watchExternalSave filters STORAGE_KEY, ignores empty newValue, and unsubscribes', () => {
   const prevWindow = globalThis.window;
   const listeners = new Map();
-  globalThis.window = {
+  globalThis.window = /** @type {any} */ ({
     addEventListener(type, fn) {
       listeners.set(type, fn);
     },
     removeEventListener(type, fn) {
       if (listeners.get(type) === fn) listeners.delete(type);
     },
-  };
+  });
 
   try {
     const seen = [];

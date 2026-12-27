@@ -91,14 +91,13 @@ export function revive(raw) {
     const v = Math.floor(Number(src.levels?.[h.id]));
     if (v > 0) s.levels[h.id] = Math.min(v, MAX_LEVEL);
   }
-  for (const [list, k] of [
-    [BOONS, 'boons'],
-    [TALENTS, 'talents'],
-  ]) {
-    for (const b of list) {
-      const v = Math.floor(Number(src[k]?.[b.id]));
-      if (v > 0) s[k][b.id] = Math.min(v, b.max);
-    }
+  for (const b of BOONS) {
+    const v = Math.floor(Number(src.boons?.[b.id]));
+    if (v > 0) s.boons[b.id] = Math.min(v, b.max);
+  }
+  for (const t of TALENTS) {
+    const v = Math.floor(Number(src.talents?.[t.id]));
+    if (v > 0) s.talents[t.id] = Math.min(v, t.max);
   }
 
   if (Array.isArray(src.team)) {
