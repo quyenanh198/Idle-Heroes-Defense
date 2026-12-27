@@ -1,0 +1,17 @@
+{
+  "name": "Cổng Cổ Tích",
+  "short_name": "Cổ Tích",
+  "description": "Game thủ thành nhàn rỗi tám người bạn cổ tích giữ một cánh cổng.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#0c3b32",
+  "background_color": "#07291f",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

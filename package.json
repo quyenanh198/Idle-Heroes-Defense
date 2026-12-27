@@ -5,7 +5,18 @@
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs",
-    "test": "node tools/check.mjs",
+    "test": "node tools/check.mjs && node tools/test-storage.mjs && node tools/test-tools.mjs && node tools/test-worker.mjs",
+    "test:quick": "node tools/check.mjs quick && node tools/test-storage.mjs && node tools/test-tools.mjs && node tools/test-worker.mjs",
+    "lint": "eslint js tools cloud",
+    "typecheck": "tsc -p jsconfig.json --noEmit",
     "build": "node tools/build.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "typescript": "^7.1.2"
   }
 }

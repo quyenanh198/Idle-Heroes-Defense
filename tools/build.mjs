@@ -1,14 +1,64 @@
-// npm run build: the whole game in one file, dist/cong-co-tich.html, to open or send anywhere.
-import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
-const at = (p) => new URL(`../${p}`, import.meta.url), read = (p) => readFile(at(p), 'utf8'), order = ['data', 'sim', 'art', 'scene', 'sound', 'main']; let js = '';
-for (const id of order) {
-  const names = []; let s = await read(`js/${id}.js`);
-  s = s.replace(/^import \* as (\w+) from '\.\/(\w+)\.js';$/gm, 'const $1 = M.$2;').replace(/^import \{([^}]+)\} from '\.\/(\w+)\.js';$/gm, 'const {$1} = M.$2;');
-  s = s.replace(/^export (const|function|let) /gm, '$1 '); const src = await read(`js/${id}.js`); for (const m of src.matchAll(/^export function (\w+)/gm)) names.push(m[1]);
-  for (const m of src.matchAll(/^export const (.+)$/gm)) { let depth = 0, quote = '', word = ''; const t = m[1]; let want = true; for (let i = 0; i < t.length; i++) { const c = t[i]; if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue; } if (`'"\``.includes(c)) { quote = c; continue; } if ('([{'.includes(c)) depth++; if (')]}'.includes(c)) depth--; if (!depth && want && /\w/.test(c)) { word += c; continue; } if (word) { names.push(word); word = ''; want = false; } if (!depth && c === ',') want = true; if (!depth && c === ';') break; } }
-  if (/(^|;)\s*(import|export) [\w{*]/m.test(s)) throw new Error(`${id}: an import or export was not understood`); js += `M.${id} = ${id === 'main' ? 'await (async () =>' : '(() =>'} {\n${s}\nreturn { ${[...new Set(names)].join(', ')} };\n})();\n`;
+// npm run build: output both dist/site/ (for Cloudflare Assets) and dist/cong-co-tich.html (single file).
+import { readFile, writeFile, mkdir, readdir, copyFile, rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import esbuild from 'esbuild';
+
+const root = resolve(new URL('..', import.meta.url).pathname);
+const p = (rel) => resolve(root, rel);
+
+const result = await esbuild.build({
+  entryPoints: [p('js/main.js')],
+  bundle: true,
+  format: 'esm',
+  target: 'es2022',
+  minify: true,
+  write: false,
+});
+
+const bundleJs = result.outputFiles[0].text;
+const indexHtml = await readFile(p('index.html'), 'utf8');
+const styleCss = await readFile(p('style.css'), 'utf8');
+const iconSvg = await readFile(p('icon.svg'), 'utf8');
+const artFiles = (await readdir(p('art'))).filter((f) => f.endsWith('.webp')).sort();
+
+// 1. Static directory build: dist/site/
+const siteDir = p('dist/site');
+await rm(siteDir, { recursive: true, force: true });
+await mkdir(resolve(siteDir, 'art'), { recursive: true });
+
+await writeFile(resolve(siteDir, 'app.js'), bundleJs);
+await writeFile(resolve(siteDir, 'style.css'), styleCss);
+await writeFile(resolve(siteDir, 'icon.svg'), iconSvg);
+await copyFile(p('manifest.webmanifest'), resolve(siteDir, 'manifest.webmanifest'));
+await copyFile(p('sw.js'), resolve(siteDir, 'sw.js'));
+await writeFile(
+  resolve(siteDir, 'index.html'),
+  indexHtml.replace('./js/main.js', './app.js'),
+);
+for (const file of artFiles) {
+  await copyFile(p(`art/${file}`), resolve(siteDir, `art/${file}`));
 }
-const icon = Buffer.from(await read('icon.svg')).toString('base64');
-const pics = {}; for (const f of await readdir(at('art/'))) if (f.endsWith('.webp')) pics[f.slice(0, -5)] = `data:image/webp;base64,${(await readFile(at(`art/${f}`))).toString('base64')}`;
-const css = await read('style.css'), out = (await read('index.html')).replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}</style>`).replace('href="icon.svg"', () => `href="data:image/svg+xml;base64,${icon}"`).replace('<script type="module" src="js/main.js"></script>', () => `<script>globalThis.ART = ${JSON.stringify(pics)};</script>\n<script type="module">\nconst M = {};\n${js.replace(/<\/script/g, '<\\/script')}</script>`);
-await mkdir(at('dist/'), { recursive: true }); await writeFile(at('dist/cong-co-tich.html'), out); console.log(`dist/cong-co-tich.html, ${(out.length / 1024).toFixed(0)} KB`);
+
+// 2. Single-file offline build: dist/cong-co-tich.html
+const iconB64 = Buffer.from(iconSvg).toString('base64');
+/** @type {Record<string, string>} */
+const pics = {};
+for (const file of artFiles) {
+  pics[file.slice(0, -5)] = `data:image/webp;base64,${(await readFile(p(`art/${file}`))).toString('base64')}`;
+}
+
+const singleHtml = indexHtml
+  .replace('<link rel="manifest" href="./manifest.webmanifest">\n', '')
+  .replace('<link rel="stylesheet" href="./style.css">', () => `<style>\n${styleCss}</style>`)
+  .replace('href="./icon.svg"', () => `href="data:image/svg+xml;base64,${iconB64}"`)
+  .replace(
+    '<script type="module" src="./js/main.js"></script>',
+    () =>
+      `<script>globalThis.ART = ${JSON.stringify(pics)};</script>\n<script type="module">\n${bundleJs.replace(/<\/script/gi, '<\\/script')}</script>`,
+  );
+
+await mkdir(p('dist'), { recursive: true });
+await writeFile(p('dist/cong-co-tich.html'), singleHtml);
+
+console.log(`dist/site/app.js, ${(bundleJs.length / 1024).toFixed(1)} KB`);
+console.log(`dist/cong-co-tich.html, ${(singleHtml.length / 1024).toFixed(0)} KB`);

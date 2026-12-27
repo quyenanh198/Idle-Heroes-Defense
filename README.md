@@ -1,40 +1,71 @@
 # Cổng Cổ Tích
 
-Game thủ thành nhàn rỗi trên trình duyệt. Tám người bạn cổ tích đứng trên tường thành, tự đánh quái đi tới cổng. Người chơi nâng cấp, bấm chiêu, chọn phép màu và kể lại câu chuyện để mạnh hơn.
+Game thủ thành nhàn rỗi trên trình duyệt. Tám người bạn cổ tích đứng trên tường thành, tự đánh quái đi tới cổng. Người chơi nâng cấp, bấm chiêu, chọn phép màu, mở rương, sưu tầm cổ vật và kể lại câu chuyện để mạnh hơn.
 
-Luật chơi và âm thanh viết bằng JavaScript thuần, không thư viện. Hình nền, toà thành và bốn anh hùng đầu cắt từ tranh mẫu của chủ repo; các nhân vật còn lại vẽ bằng mã rồi xuất ra ảnh.
+Luật chơi, hình hiệu ứng và nhạc nền viết bằng JavaScript thuần, không thư viện runtime. Hình ảnh nằm trong `art/` (1078 KB WebP).
 
 ## Chạy
 
 Cần Node 20 trở lên.
 
-    npm start        # http://localhost:4173
-    npm test         # 13 kiểm tra luật, rồi một bot chơi 6 giờ để đo nhịp độ
-    npm run build    # gói cả game vào một tệp: dist/cong-co-tich.html
+```bash
+npm start        # http://localhost:4173
+npm run lint     # ESLint kiểm tra js/, tools/, cloud/
+npm run typecheck # TypeScript checkJs (--noEmit)
+npm test         # kiểm tra sim + bot 6h, storage, tools, worker & PWA
+npm run build    # xuất dist/site/ (Cloudflare) và dist/cong-co-tich.html (1 tệp)
+```
 
-`npm test quick` bỏ qua phần bot. Trang tĩnh: chỉ cần phục vụ `index.html`, `style.css`, `icon.svg`, `js/` và `art/`.
+`npm run test:quick` bỏ qua phần bot 6 giờ.
 
-## Cách chơi
+## Tính năng chính
 
-- Anh hùng tự đánh. Chạm vào quái để ném táo, chạm bọ cánh vàng để lấy quà.
-- Mỗi anh hùng có một chiêu. Để "Tự dùng" hoặc tự bấm (phím 1 đến 5).
-- Đòn thường yếu với ốc, đá, áo giáp. Phép yếu với ma, nến và Chúa Mơ.
-- Đợt thứ 10, 20, 30... có trùm. Hạ trùm thì chọn một trong ba phép màu.
-- Từ đợt 30 có thể kể lại câu chuyện để đổi lấy trang sách, mạnh lên vĩnh viễn.
-- Vắng mặt vẫn nhặt vàng, tối đa 8 giờ (nâng thêm được).
+- **8 vùng đất** (`Rừng Thì Thầm` → `Đỉnh Sao Rơi`) với 8 trùm có kỹ năng riêng (gọi quân, giáp cứng, hồi máu, ném đá, băng giá làm chậm, tách kẹo, tăng tốc quái).
+- **11 phép màu** đều có tranh riêng, **6 cổ vật vĩnh viễn**, **nhiệm vụ lặp vô hạn** sau 23 nhiệm vụ cốt truyện.
+- **Tích luỹ khi vắng mặt**: tự đẩy đợt cũ tới `top - 1` (không vượt trùm mới), nhận vàng thụ động + **Rương Cổ Tích** (mỗi giờ vắng mặt +1 rương, mở nhận vàng + 60 giây tăng lực +50% sát thương & tốc đánh).
+- **Tốc độ x5** mở khóa từ lần kể lại đầu tiên, tự bật `x5` sau khi kể lại và tự hạ về `x2` khi tới mốc cũ `top`.
+- **Tự nâng cấp tướng đang ra trận** (`autoUp`), **ưu tiên mục tiêu** (Gần nhất / Máu dày / Trùm / Bay), **kích duyên đội hình** và **báo tỉ lệ phủ sân** theo từng vị trí.
+- **Nhạc nền ngũ cung** sinh bằng Web Audio theo từng vùng đất, chỉnh riêng âm lượng hiệu ứng & nhạc nền, hiệu ứng chuyển vùng 0,6s, phím tắt (`1-5` chiêu, `S` tốc độ, `A` tự chiêu, `U` tự nâng, `Q/W/E` chuyển tab).
+- **PWA** (`manifest.webmanifest` + `sw.js` phạm vi `./`), đồng bộ đám mây Cloudflare D1 & Bảng xếp hạng qua tài khoản **Chat** (`chat.lazybutts.com/defense/`).
 
-Tiến trình lưu trong trình duyệt. Muốn sang máy khác thì chép mã trong Cài đặt.
+## Triển khai Cloudflare (`chat.lazybutts.com/defense/`)
+
+1. Đóng gói bản tĩnh:
+
+   ```bash
+   npm run build
+   ```
+
+2. Tạo database D1 và cập nhật `database_id` vào `cloud/wrangler.jsonc`:
+
+   ```bash
+   npx wrangler d1 create defense-db
+   npx wrangler d1 execute defense-db --remote --file=cloud/schema.sql
+   ```
+
+3. Deploy Worker (yêu cầu Worker `chat` cùng tài khoản Cloudflare để gắn Service Binding `CHAT`):
+
+   ```bash
+   npx wrangler deploy -c cloud/wrangler.jsonc
+   ```
+
+4. **Lưu ý nhỏ ở repo `quyenanh198/Chat`** (`web/public/sw.js`): thêm `'/defense'` vào danh sách bỏ qua điều hướng để Service Worker gốc của Chat không ghi đè cache `/` khi người dùng mở `/defense/`:
+
+   ```js
+   if (['/farm', '/mahjong', '/blockpuzzle', '/gunny', '/garden', '/worms', '/serpent', '/pond', '/defense'].some((prefix) => pathname.startsWith(prefix))) return;
+   ```
 
 ## Mã nguồn
 
 | Tệp | Việc |
 | --- | --- |
-| `js/data.js` | Số liệu: anh hùng, quái, vùng đất, phép màu, nhiệm vụ |
-| `js/sim.js` | Luật chơi, không đụng tới màn hình |
-| `art/` | Ảnh cảnh nền, nhân vật, phép màu. Thay ảnh cùng tên là đổi hình trong game |
-| `js/art.js` | Nét vẽ cho đạn và hiệu ứng |
-| `tools/ve/` | Mã vẽ gốc của các nhân vật chưa có tranh |
-| `js/scene.js` | Dựng cảnh, nhân vật, hiệu ứng |
-| `js/sound.js` | Âm thanh |
-| `js/main.js` | Lưu, giao diện, vòng lặp |
-| `tools/` | Máy chủ thử, kiểm tra, đóng gói |
+| `js/data.js` | Số liệu: 8 anh hùng, 18 quái, 8 vùng đất, 11 phép màu, 6 cổ vật, nhiệm vụ |
+| `js/sim.js` | Luật chơi thuần (chạy được trên Node & Cloudflare Worker) |
+| `js/storage.js` | Codec Base64 UTF-8, `localStorage` theo `userId`, `BroadcastChannel`, API đám mây |
+| `js/scene.js` | Dựng cảnh, hiệu ứng, chuyển vùng 0,6s, thời tiết |
+| `js/sound.js` | SFX & nhạc nền ngũ cung Web Audio theo vùng đất |
+| `js/ui/` | Các module giao diện (`dom`, `dialogs`, `team`, `gate`, `book`, `hud`) |
+| `js/main.js` | Điều phối vòng lặp, phím tắt, đồng bộ đám mây & đăng ký SW |
+| `cloud/` | Cloudflare Worker (`worker.js`), `schema.sql`, `wrangler.jsonc` |
+| `manifest.webmanifest`, `sw.js` | PWA cục bộ phạm vi `./` |
+| `tools/` | `serve.mjs`, `build.mjs`, `gen-art.py`, các bộ kiểm thử |
