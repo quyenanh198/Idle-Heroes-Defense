@@ -248,13 +248,13 @@ export function hear(s, b) {
     if (e.k === 'hit') {
       const f = { z: e.z ?? 0.5, y: e.y ?? 0, size: e.size ?? 1, type: e.type ?? 'nam' };
       const y = midY(f);
-      if ((e.crit || Math.random() < 0.3 || e.how === 'apple') && notes.length < 40) {
+      if ((e.crit || e.resist || Math.random() < 0.3 || e.how === 'apple') && notes.length < 40) {
         notes.push({
           x: px(e.x) + Math.random() * 20 - 10,
           y: y - 26 * f.size,
-          s: short(e.d),
-          c: e.crit ? '#ffd23e' : '#fff8e6',
-          size: e.crit ? 17 : 10.5,
+          s: e.resist ? `${short(e.d)} Kháng` : short(e.d),
+          c: e.crit ? '#ffd23e' : e.resist ? '#c8d0d8' : '#fff8e6',
+          size: e.crit ? 17 : e.resist ? 10 : 10.5,
           t: 0,
         });
       }
@@ -632,6 +632,14 @@ export function draw(s, b, simDt, realDt = simDt) {
       rr(g, 126, 288, 62, 84, [28, 28, 0, 0], '#fff2d0');
       g.globalAlpha = 1;
     }
+  }
+
+  if (s.chestBuff > 0) {
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.14 + 0.05 * Math.sin(t * 4);
+    el(g, 118, 290, 140, 165, '#ffda66');
+    g.restore();
   }
 
   if (b.shield > 0) {

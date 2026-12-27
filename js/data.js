@@ -273,10 +273,28 @@ export const TASKS = [
   { text: 'Tới đợt 100', at: (s) => [s.best, 100] },
 ];
 
+export const SYNERGIES = [
+  { id: 'thep', name: 'Đội thép', text: '+12% sát thương đòn thường' },
+  { id: 'phap', name: 'Hội pháp sư', text: '+12% sát thương phép, hồi chiêu -10%' },
+  { id: 'canbang', name: 'Ngũ hành cân bằng', text: '+15% vàng, +10% tốc đánh' },
+  { id: 'khongche', name: 'Kiểm soát nhịp', text: 'Chậm/độc/trói lâu hơn +25%' },
+];
+
+export const TARGET_MODES = [
+  { id: 'front', name: 'Gần cổng' },
+  { id: 'strong', name: 'Máu cao' },
+  { id: 'boss', name: 'Trùm' },
+  { id: 'air', name: 'Bay' },
+];
+
 // First wave from which the tale can be told again.
 export const TELL_AT = 30;
 
-export const foeHp = (n) => 18 * 1.235 ** (Math.min(n, 40) - 1) * 1.165 ** Math.max(0, n - 40);
+export const foeHp = (n) =>
+  18 *
+  1.235 ** (Math.min(n, 40) - 1) *
+  1.165 ** Math.max(0, Math.min(n, 55) - 40) *
+  1.125 ** Math.max(0, n - 55);
 export const foeGold = (n) => 3 * 1.142 ** (n - 1);
 export const foeHit = (n) => 3 * 1.125 ** (n - 1);
 

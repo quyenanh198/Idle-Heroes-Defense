@@ -346,6 +346,174 @@ ok('auto-cast skips empty field and casts when seen', () => {
   assert.equal(s.casts, 1);
 });
 
+// ---------- Phase 2 checks ----------
+
+ok('v1 save migrates cleanly to v2', () => {
+  const r = G.revive(G.migrate({ v: 1, gold: 50, wave: 12, levels: { noi: 5 } }));
+  assert.equal(r.v, 2);
+  assert.equal(r.gold, 50);
+  assert.equal(r.wave, 12);
+  assert.equal(r.levels.noi, 5);
+  assert.equal(r.autoUp, false);
+  assert.equal(r.chests, 0);
+  assert.equal(r.chestsOpened, 0);
+  assert.equal(r.chestBuff, 0);
+  assert.equal(r.autoSpeedReturn, false);
+  assert.deepEqual(r.targets, {});
+  assert.equal(r.sfxVol, 0.8);
+  assert.equal(r.bgmVol, 0.35);
+  assert.deepEqual(r.relics, {});
+  assert.equal(r.rev, 0);
+});
+
+ok('offline wave push stops at s.top - 1 and awards chests', () => {
+  const s = G.fresh();
+  s.levels = { noi: 30, la: 20 };
+  s.team = ['noi', 'la', null, null, null];
+  s.top = 15;
+  s.wave = 5;
+  s.best = 5;
+  s.rate = 0;
+  const now = Date.now();
+  s.last = now - 3 * 3600_000;
+  const reward = G.away(s, now);
+  assert(reward && reward.pushed > 0, `expected pushed > 0, got ${JSON.stringify(reward)}`);
+  assert(reward.toWave <= 14, `offline push must not reach s.top: toWave=${reward.toWave}`);
+  assert.equal(reward.chests, 3);
+  assert(reward.gold > 0);
+  const goldBefore = s.gold;
+  G.applyAway(s, reward);
+  assert.equal(s.wave, reward.toWave);
+  assert.equal(s.chests, 3);
+  assert(s.gold > goldBefore);
+});
+
+ok('openChests grants gold, increments chestsOpened and caps chestBuff at 600s', () => {
+  const s = G.fresh();
+  s.best = 10;
+  s.chests = 15;
+  const goldBefore = s.gold;
+  const r1 = G.openChests(s, 1);
+  assert.equal(r1.opened, 1);
+  assert.equal(s.chests, 14);
+  assert.equal(s.chestsOpened, 1);
+  assert.equal(s.chestBuff, 60);
+  assert(s.gold - goldBefore >= 35 * foeGold(10) * G.goldMul(s));
+
+  const rAll = G.openChests(s, 14);
+  assert.equal(rAll.opened, 14);
+  assert.equal(s.chests, 0);
+  assert.equal(s.chestsOpened, 15);
+  assert.equal(s.chestBuff, 600);
+
+  G.tickReal(s, 10);
+  assert.equal(s.chestBuff, 590);
+});
+
+ok('5x speed unlocks after first tell, auto-enables on tell, and drops to 2x at s.top', () => {
+  const s = G.fresh();
+  assert.equal(G.nextSpeed(s), 2);
+  assert.equal(G.nextSpeed(s), 1);
+
+  s.best = s.wave = 40;
+  s.top = 40;
+  G.tell(s);
+  assert.equal(s.speed, 5);
+  assert.equal(s.autoSpeedReturn, true);
+
+  s.wave = 39;
+  const b = G.begin(s);
+  b.queue = [];
+  b.foes = [];
+  b.ev.length = 0;
+  G.step(s, b, 1 / 30);
+  assert.equal(s.speed, 2);
+  assert.equal(s.autoSpeedReturn, false);
+  assert(b.ev.some((e) => e.k === 'speedDrop' && e.to === 2));
+
+  s.autoSpeedReturn = true;
+  assert.equal(G.nextSpeed(s), 5);
+  assert.equal(s.autoSpeedReturn, false);
+});
+
+ok('autoUp upgrades best active hero only and never buys gate or new heroes', () => {
+  const s = G.fresh();
+  s.autoUp = true;
+  s.top = 10;
+  s.gold = 500;
+  s.levels = { noi: 1 };
+  s.team = ['noi', null, null, null, null];
+  const b = G.begin(s);
+  b.queue = [];
+  b.foes = [];
+  for (let i = 0; i < 30; i++) G.step(s, b, 1 / 30);
+  assert(s.levels.noi > 1, 'expected autoUp to level active noi');
+  assert.equal(s.gate, 1);
+  assert.equal(s.levels.la || 0, 0);
+});
+
+ok('synergies activate correctly', () => {
+  const s = G.fresh();
+  s.levels = { noi: 1, la: 1, bot: 1, coc: 1, may: 1, gai: 1 };
+  s.team = ['noi', 'la', null, null, null];
+  assert(G.synergies(s).some((x) => x.id === 'thep'));
+
+  s.team = ['coc', 'may', null, null, null];
+  assert(G.synergies(s).some((x) => x.id === 'phap'));
+
+  s.team = ['noi', 'la', 'bot', 'coc', 'may'];
+  assert(G.synergies(s).some((x) => x.id === 'canbang'));
+
+  s.team = ['coc', 'gai', null, null, null];
+  assert(G.synergies(s).some((x) => x.id === 'khongche'));
+});
+
+ok('target priority selects boss, air, or strong foes', () => {
+  const s = G.fresh();
+  s.auto = false;
+  s.levels = { la: 1, noi: 1 };
+  s.team = ['la', null, null, null, null];
+  s.targets = { la: 'air' };
+  const b = G.begin(s);
+  b.queue = [];
+  b.pause = 0;
+  b.cool = [0, 9, 9, 9, 9];
+  const ground = { id: 1, type: 'nam', x: 7, z: 0.5, y: 0, hp: 100, max: 100, speed: 0, size: 1, gold: 1, hit: 0, slow: 0, root: 0, psn: 0, psnT: 0, hurt: 9, bite: 9, t: 0 };
+  const air = { id: 2, type: 'qua', x: 10, z: 0.5, y: 5.2, hp: 50, max: 50, speed: 0, size: 0.9, gold: 1, hit: 0, slow: 0, root: 0, psn: 0, psnT: 0, hurt: 9, bite: 9, t: 0 };
+  b.foes = [ground, air];
+  G.step(s, b, 0.05);
+  assert.equal(b.shots[0]?.f?.id, 2);
+
+  s.targets.la = 'strong';
+  b.shots = [];
+  b.cool[0] = 0;
+  air.hp = 500;
+  G.step(s, b, 0.05);
+  assert.equal(b.shots[0]?.f?.id, 2);
+
+  s.targets.la = 'boss';
+  b.shots = [];
+  b.cool[0] = 0;
+  const boss = { id: 3, type: 'vuanam', x: 11, z: 0.5, y: 0, hp: 20, max: 20, speed: 0, size: 2.5, gold: 1, hit: 0, boss: { id: 'vuanam' }, slow: 0, root: 0, psn: 0, psnT: 0, hurt: 9, bite: 9, t: 0 };
+  b.foes = [ground, boss];
+  G.step(s, b, 0.05);
+  assert.equal(b.shots[0]?.f?.id, 3);
+});
+
+ok('resist flag emitted on mismatched damage type', () => {
+  const s = G.fresh();
+  const b = G.begin(s);
+  const oc = { id: 1, type: 'oc', x: 8, z: 0.5, y: 0, hp: 100, max: 100, speed: 0, size: 1.1, gold: 1, hit: 0, hard: 1, slow: 0, root: 0, psn: 0, psnT: 0, hurt: 9, bite: 9, t: 0 };
+  const ma = { id: 2, type: 'ma', x: 8, z: 0.5, y: 1.4, hp: 100, max: 100, speed: 0, size: 0.95, gold: 1, hit: 0, ghost: 1, slow: 0, root: 0, psn: 0, psnT: 0, hurt: 9, bite: 9, t: 0 };
+  b.foes = [oc, ma];
+  b.ev.length = 0;
+  G.hurt(s, b, oc, 10, { magic: 0 });
+  G.hurt(s, b, ma, 10, { magic: 1 });
+  const hits = b.ev.filter((e) => e.k === 'hit');
+  assert.equal(hits[0]?.resist, true);
+  assert.equal(hits[1]?.resist, true);
+});
+
 // ---------- the pace: a player who looks in every few seconds and buys the best value ----------
 
 export function play(hours, { tell = true, taps = 0.6 } = {}) {
@@ -419,7 +587,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const r = play(6);
     console.log(r);
     assert(r.marks[10] >= 2 && r.marks[10] <= 9, `wave 10 at ${r.marks[10]} min`);
-    assert(r.tells.length >= 2 && r.top > 60);
+    assert(r.tells.length >= 2 && r.top >= 110, `expected top >= 110, got ${r.top}`);
   }
   console.log(`${passed} checks passed`);
 }

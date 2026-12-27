@@ -1,4 +1,4 @@
-// Team tab: hero cards, bulk buy selector, and lazy portrait rendering.
+// Team tab: hero cards, bulk buy selector, auto-upgrade toggle, synergies and lazy portrait rendering.
 import { HEROES, MAX_LEVEL, short } from '../data.js';
 import * as G from '../sim.js';
 import * as V from '../scene.js';
@@ -6,6 +6,7 @@ import { $, esc, put, width, COIN } from './dom.js';
 
 /** @type {Record<string, any>} */
 const cards = {};
+let lastSynKey = '';
 
 export function initTeam() {
   const buttons = [
@@ -16,7 +17,9 @@ export function initTeam() {
     .map(([n, t]) => `<button data-many="${n}" aria-pressed="${n === 1}">${t}</button>`)
     .join('');
   $('t-team').innerHTML =
-    `<div class="row sp"><h3 id="force"></h3><div class="buys" role="group" aria-label="Mua mỗi lần">${buttons}</div></div>` +
+    `<div class="row sp team-bar"><h3 id="force"></h3><button id="autoup" aria-pressed="false" title="Tự nâng cấp tướng đang ra trận khi đủ vàng">Tự nâng</button></div>` +
+    `<div class="row sp" style="margin-top:6px"><span class="note">Mua mỗi lần</span><div class="buys" role="group" aria-label="Mua mỗi lần">${buttons}</div></div>` +
+    `<div class="chips syn-row" id="synergies" hidden></div>` +
     `<div id="cards"></div>`;
 
   for (const h of HEROES) {
@@ -56,8 +59,18 @@ export function resetTeamPortraits() {
  */
 export function renderTeam(s, count) {
   put($('force'), `Sức mạnh ${short(G.dps(s))}/giây`);
-  let hidden = 0;
+  $('autoup').setAttribute('aria-pressed', String(!!s.autoUp));
 
+  const syns = G.synergies(s);
+  const synKey = syns.map((x) => x.id).join(',');
+  if (synKey !== lastSynKey) {
+    lastSynKey = synKey;
+    const synEl = $('synergies');
+    synEl.hidden = syns.length === 0;
+    synEl.innerHTML = syns.map((x) => `<span class="syn">${esc(x.name)}: ${esc(x.text)}</span>`).join('');
+  }
+
+  let hidden = 0;
   for (const h of HEROES) {
     const c = cards[h.id];
     const lv = s.levels[h.id] || 0;

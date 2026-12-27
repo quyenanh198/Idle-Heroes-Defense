@@ -65,11 +65,12 @@ function applyImported(raw) {
 function handleTell() {
   G.tell(s);
   b = G.begin(s);
+  put($('speed'), `x${s.speed}`);
   invalidateGate();
   resetCrewButtons();
   save();
   A.play('gift');
-  toast('Ngày xửa ngày xưa…');
+  toast('Tăng tốc x5 để lướt nhanh qua các đợt cũ');
   document.querySelector('[data-tab=book]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 }
 
@@ -79,16 +80,30 @@ function handleWipe() {
   location.reload();
 }
 
+function openChestBatch(how) {
+  const qty = how === 'all' ? s.chests : 1;
+  const r = G.openChests(s, qty);
+  if (!r.opened) return;
+  A.play('gift');
+  toast(`Mở ${r.opened} rương: +${short(r.gold)} vàng & +${r.buffAdded}s tăng lực`);
+  save();
+  refresh(true);
+}
+
 function welcome() {
   const reward = G.away(s);
   lastWall = Date.now();
   s.last = lastWall;
-  if (!reward || reward.gold < 1) return;
-  s.gold += reward.gold;
-  if (reward.sec > 300) {
-    openWelcome(reward, G.awayHours(s));
+  if (!reward || (reward.gold < 1 && !reward.pushed && !reward.chests)) return;
+  G.applyAway(s, reward);
+  if (reward.pushed > 0) {
+    b = G.begin(s);
+  }
+  if (reward.sec > 300 || reward.chests > 0 || reward.pushed > 0) {
+    openWelcome(reward, G.awayHours(s), () => openChestBatch('all'));
   }
   save();
+  refresh(true);
 }
 
 // Initialize tab templates once.
@@ -118,6 +133,8 @@ document.addEventListener('click', (e) => {
     many = +d.many;
     document.querySelectorAll('[data-many]').forEach((x) => x.setAttribute('aria-pressed', String(x === q)));
     refresh(true);
+  } else if (d.chest !== undefined) {
+    openChestBatch(d.chest);
   } else if (d.buy) {
     const h = G.hero(d.buy);
     const lv = s.levels[h.id] || 0;
@@ -160,9 +177,13 @@ document.addEventListener('click', (e) => {
     s.auto = !s.auto;
     q.setAttribute('aria-pressed', String(s.auto));
     toast(s.auto ? 'Chiêu tự dùng khi hồi xong' : 'Bạn tự bấm chiêu');
+  } else if (q.id === 'autoup') {
+    s.autoUp = !s.autoUp;
+    q.setAttribute('aria-pressed', String(s.autoUp));
+    toast(s.autoUp ? 'Tự nâng tướng đang ra trận' : 'Tắt tự nâng tướng');
   } else if (q.id === 'speed') {
-    s.speed = s.speed === 1 ? 2 : 1;
-    put(q, `x${s.speed}`);
+    const sp = G.nextSpeed(s);
+    put(q, `x${sp}`);
   } else if (q.id === 'task') {
     const gold = G.claimTask(s);
     if (gold) {
@@ -267,6 +288,7 @@ function frame(now) {
 
   const real = Math.min(0.1, (now - was) / 1000);
   was = now;
+  G.tickReal(s, real);
 
   let left = real * s.speed;
   while (left > 1e-4) {
@@ -274,6 +296,15 @@ function frame(now) {
     left -= dt;
     G.step(s, b, dt);
     if (b.ev.length) {
+      for (const ev of b.ev) {
+        if (ev.k === 'speedDrop') {
+          put($('speed'), `x${ev.to}`);
+          toast(`Đã tới mốc xa nhất — hạ tốc về x${ev.to}`);
+        } else if (ev.k === 'star') {
+          const h = G.hero(ev.id);
+          if (h) toast(`${h.name} mạnh gấp đôi!`);
+        }
+      }
       V.hear(s, b);
       A.hear(b.ev);
       b.ev.length = 0;

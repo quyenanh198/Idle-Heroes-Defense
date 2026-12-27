@@ -83,3 +83,69 @@ dl{display:grid;gap:5px;margin:0}dl>div{display:flex;justify-content:space-betwe
 @media (max-height:480px) and (orientation:landscape){#app{grid-template-rows:none;grid-template-columns:min(90dvh,54vw) minmax(300px,480px);max-width:none;justify-content:center}.skill{flex-basis:50px}#auto{flex-basis:76px;min-height:50px;font-size:13px}#gatebox{bottom:64px;left:7px;width:120px}#boss{top:62px}}
 @media (max-width:359px){#force{white-space:normal;font-size:14px}.buys button{min-width:38px;padding:4px 7px}.where{min-width:112px;padding:0}.where small{font-size:11px}.coin{font-size:15px;padding-right:8px}.card{grid-template-columns:54px minmax(0,1fr) 92px;gap:7px}.face{width:54px;height:54px}#auto{font-size:12px}.gift{grid-template-columns:84px 1fr}.gift img,.gift .medal{width:94px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#autoup {
+  border-image-source: var(--stone);
+  color: var(--soft);
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#autoup[aria-pressed=true] {
+  border-image-source: var(--amber);
+  color: var(--ink);
+}
+.syn-row {
+  margin-top: 8px;
+}
+.syn {
+  background: linear-gradient(#14564a, #0a3a31) !important;
+  color: #ffeeb8;
+  box-shadow: inset 0 0 0 1.5px var(--gold) !important;
+}
+.spots small {
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0.85;
+}
+.spots .spot-low {
+  color: #9e2a1c;
+}
+.spots .spot-low[aria-pressed=true] {
+  color: #ffd0a0;
+}
+.targets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.targets button {
+  border: 0;
+  border-image: none;
+  border-radius: 10px;
+  min-height: 38px;
+  padding: 4px;
+  font-size: 12.5px;
+  background: #fffaeb;
+  box-shadow: inset 0 0 0 1.5px #dcc592;
+}
+.targets [aria-pressed=true] {
+  background: linear-gradient(#14564a, #0a3a31);
+  color: #ffeeb8;
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.chest-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-bottom: 10px;
+}
+.chest-actions {
+  display: flex;
+  gap: 4px;
+}
+.chest-actions .buy {
+  min-width: 72px;
+  min-height: 44px;
+  padding: 0 6px;
+}
+

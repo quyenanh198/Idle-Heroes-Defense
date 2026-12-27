@@ -10,6 +10,8 @@ import {
   BOONS,
   TALENTS,
   TASKS,
+  SYNERGIES,
+  TARGET_MODES,
   TELL_AT,
   foeHp,
   foeGold,
@@ -20,10 +22,14 @@ import {
 
 export const hero = (id) => HEROES.find((h) => h.id === id);
 
+const VALID_TARGETS = new Set(TARGET_MODES.map((m) => m.id));
+export const MAX_CHESTS = 24;
+export const MAX_CHEST_BUFF = 600;
+
 // ---------- the save ----------
 
 export const fresh = () => ({
-  v: 1,
+  v: 2,
   gold: 0,
   pages: 0,
   pagesAll: 0,
@@ -44,18 +50,42 @@ export const fresh = () => ({
   kills: 0,
   rate: 0,
   auto: true,
+  autoUp: false,
+  chests: 0,
+  chestsOpened: 0,
+  chestBuff: 0,
   speed: 1,
+  autoSpeedReturn: false,
+  targets: {},
   mute: false,
+  sfxVol: 0.8,
+  bgmVol: 0.35,
+  relics: {},
+  rev: 0,
   last: Date.now(),
 });
 
 /**
- * Upgrade legacy save objects before sanitization.
+ * Upgrade legacy save objects (v1 or untagged) to v2 before sanitization.
  * @param {any} raw
  */
 export function migrate(raw) {
-  if (!raw || typeof raw !== 'object') return raw;
-  return { ...raw };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const out = { ...raw };
+  if (!out.v || out.v < 2) {
+    out.v = 2;
+    out.autoUp ??= false;
+    out.chests ??= 0;
+    out.chestsOpened ??= 0;
+    out.chestBuff ??= 0;
+    out.autoSpeedReturn ??= false;
+    out.targets ??= {};
+    out.sfxVol ??= out.mute ? 0 : 0.8;
+    out.bgmVol ??= 0.35;
+    out.relics ??= {};
+    out.rev ??= 0;
+  }
+  return out;
 }
 
 /**
@@ -77,11 +107,15 @@ export function revive(raw) {
   };
 
   for (const k of ['gold', 'rate', 'last']) num(k);
-  for (const k of ['pages', 'pagesAll', 'offer', 'told', 'taps', 'casts', 'bugs', 'kills']) {
+  for (const k of ['pages', 'pagesAll', 'offer', 'told', 'taps', 'casts', 'bugs', 'kills', 'chestsOpened', 'rev']) {
     whole(k, 0);
   }
   for (const k of ['wave', 'best', 'top', 'gate']) whole(k, 1, MAX_LEVEL);
   whole('task', 0, TASKS.length);
+  whole('chests', 0, MAX_CHESTS);
+  num('chestBuff', 0, MAX_CHEST_BUFF);
+  num('sfxVol', 0, 1);
+  num('bgmVol', 0, 1);
 
   s.best = Math.max(s.best, s.wave);
   s.top = Math.max(s.top, s.best);
@@ -90,6 +124,10 @@ export function revive(raw) {
   for (const h of HEROES) {
     const v = Math.floor(Number(src.levels?.[h.id]));
     if (v > 0) s.levels[h.id] = Math.min(v, MAX_LEVEL);
+    const mode = src.targets?.[h.id];
+    if (typeof mode === 'string' && VALID_TARGETS.has(mode) && mode !== 'front') {
+      s.targets[h.id] = mode;
+    }
   }
   for (const b of BOONS) {
     const v = Math.floor(Number(src.boons?.[b.id]));
@@ -98,6 +136,11 @@ export function revive(raw) {
   for (const t of TALENTS) {
     const v = Math.floor(Number(src.talents?.[t.id]));
     if (v > 0) s.talents[t.id] = Math.min(v, t.max);
+  }
+  if (src.relics && typeof src.relics === 'object' && !Array.isArray(src.relics)) {
+    for (const [k, v] of Object.entries(src.relics)) {
+      if (v) s.relics[k] = true;
+    }
   }
 
   if (Array.isArray(src.team)) {
@@ -113,10 +156,35 @@ export function revive(raw) {
   if (offers(s).length === 0) s.offer = 0;
 
   s.auto = src.auto !== false;
+  s.autoUp = !!src.autoUp;
   s.mute = !!src.mute;
-  s.speed = src.speed === 2 ? 2 : 1;
+  if (src.speed === 5 && s.told >= 1) s.speed = 5;
+  else if (src.speed === 2 || (src.speed === 5 && s.told < 1)) s.speed = 2;
+  else s.speed = 1;
+  s.autoSpeedReturn = s.told >= 1 && s.speed === 5 && !!src.autoSpeedReturn;
   return s;
 }
+
+// ---------- synergies ----------
+
+/**
+ * Compute active team synergies for the current roster.
+ * @param {any} s
+ */
+export function synergies(s) {
+  const active = s.team.filter(Boolean).map(hero).filter(Boolean);
+  const phys = active.filter((h) => !h.magic).length;
+  const mag = active.filter((h) => h.magic).length;
+  const ctrl = active.filter((h) => h.id === 'coc' || h.id === 'gai' || h.id === 'tic').length;
+  const ids = new Set();
+  if (phys >= 2) ids.add('thep');
+  if (mag >= 2) ids.add('phap');
+  if (active.length === 5 && phys >= 2 && mag >= 2) ids.add('canbang');
+  if (ctrl >= 2) ids.add('khongche');
+  return SYNERGIES.filter((x) => ids.has(x.id));
+}
+
+const hasSyn = (s, id) => synergies(s).some((x) => x.id === id);
 
 // ---------- sums ----------
 
@@ -127,11 +195,29 @@ const talent = (s, id) => s.talents[id] || 0;
 export const stars = (lv) => (lv >= 10 ? 1 : 0) + Math.floor(lv / 25);
 export const nextStar = (lv) => (lv < 10 ? 10 : (Math.floor(lv / 25) + 1) * 25);
 export const power = (h, lv) => h.dmg * lv * 2 ** stars(lv);
-export const damage = (s, h, lv = s.levels[h.id]) =>
-  power(h, lv) * (1 + 0.35 * boon(s, 'sac')) * 1.3 ** talent(s, 'suc');
-export const pace = (s, h) => h.every / (1 + 0.18 * boon(s, 'gio'));
-export const rest = (s, h) => h.cd * (1 - 0.14 * boon(s, 'phep')) * (1 - 0.05 * talent(s, 'chieu'));
-export const goldMul = (s) => (1 + 0.4 * boon(s, 'tui')) * 1.25 ** talent(s, 'vang');
+
+export function damage(s, h, lv = s.levels[h.id]) {
+  const synMul = h.magic ? (hasSyn(s, 'phap') ? 1.12 : 1) : hasSyn(s, 'thep') ? 1.12 : 1;
+  const chestMul = s.chestBuff > 0 ? 1.5 : 1;
+  return power(h, lv) * (1 + 0.35 * boon(s, 'sac')) * 1.3 ** talent(s, 'suc') * synMul * chestMul;
+}
+
+export function pace(s, h) {
+  const synMul = hasSyn(s, 'canbang') ? 1.1 : 1;
+  const chestMul = s.chestBuff > 0 ? 1.5 : 1;
+  return h.every / ((1 + 0.18 * boon(s, 'gio')) * synMul * chestMul);
+}
+
+export function rest(s, h) {
+  const synMul = hasSyn(s, 'phap') ? 0.9 : 1;
+  return h.cd * (1 - 0.14 * boon(s, 'phep')) * (1 - 0.05 * talent(s, 'chieu')) * synMul;
+}
+
+export function goldMul(s) {
+  const synMul = hasSyn(s, 'canbang') ? 1.15 : 1;
+  return (1 + 0.4 * boon(s, 'tui')) * 1.25 ** talent(s, 'vang') * synMul;
+}
+
 export const gateMax = (s, lv = s.gate) =>
   60 * lv * 1.09 ** (lv - 1) * (1 + 0.6 * boon(s, 'gach')) * (1 + 0.3 * talent(s, 'tuong'));
 
@@ -177,24 +263,118 @@ export function most(cost, gold, maxN = MAX_LEVEL) {
   return best;
 }
 
-export const pagesNow = (s) => (s.best < TELL_AT ? 0 : Math.floor(((s.best - 20) / 5) ** 1.45));
+export const pagesNow = (s) => (s.best < TELL_AT ? 0 : Math.floor(((s.best - 20) / 4.5) ** 1.55));
 export const awayHours = (s) => 8 + talent(s, 'ngu');
 
 export function offlineRate(s) {
-  const floor = Math.min(dps(s) / Math.max(1, foeHp(s.wave)), 1.5) * foeGold(s.wave) * goldMul(s);
+  const hp = foeHp(s.wave);
+  const floor = Number.isFinite(hp) ? Math.min(dps(s) / Math.max(1, hp), 1.5) * foeGold(s.wave) * goldMul(s) : 0;
   return Math.max(s.rate || 0, Number.isFinite(floor) ? floor : 0);
+}
+
+function waveTotalHp(w) {
+  if (isBoss(w)) return foeHp(w) * (15 + 5);
+  const c = 7 + Math.min(9, Math.floor(w / 5));
+  return foeHp(w) * c;
+}
+
+function waveTotalGold(s, w) {
+  const mul = goldMul(s);
+  if (isBoss(w)) return foeGold(w) * (16 + 5 + 3) * mul;
+  const c = 7 + Math.min(9, Math.floor(w / 5));
+  return foeGold(w) * (c + 3) * mul;
 }
 
 export function away(s, now = Date.now()) {
   const sec = Math.min(awayHours(s) * 3600, (now - s.last) / 1000);
   if (sec < 60) return null;
+
+  const baseRate = offlineRate(s);
+  const maxPushWave = Math.max(s.wave, s.top - 1);
+  let curWave = s.wave;
+  let remSec = sec;
+  let pushGold = 0;
+  let pushed = 0;
+  let offersGained = 0;
+  const effDps = Math.max(1, dps(s) * 0.75);
+
+  while (curWave < maxPushWave && remSec > 0) {
+    const need = waveTotalHp(curWave) / effDps;
+    if (!Number.isFinite(need) || need > 180 || remSec < need) break;
+    remSec -= need;
+    pushGold += waveTotalGold(s, curWave);
+    const clearedBoss = isBoss(curWave);
+    const wasNewBest = curWave + 1 > s.best;
+    if (clearedBoss && wasNewBest) {
+      if (offers(s).length > 0) offersGained++;
+      else pushGold += foeGold(curWave) * goldMul(s) * 25;
+    }
+    curWave++;
+    pushed++;
+  }
+
+  const passiveGold = Math.floor(baseRate * remSec * (0.5 + 0.1 * talent(s, 'ngu')));
+  const chests = Math.min(awayHours(s), Math.floor(sec / 3600));
   return {
     sec,
-    gold: Math.floor(offlineRate(s) * sec * (0.5 + 0.1 * talent(s, 'ngu'))),
+    gold: Math.floor(pushGold) + passiveGold,
+    pushed,
+    fromWave: s.wave,
+    toWave: curWave,
+    offersGained,
+    chests,
   };
 }
 
+export function applyAway(s, reward) {
+  if (!reward) return;
+  s.gold += reward.gold || 0;
+  if (reward.pushed > 0 && reward.toWave > s.wave) {
+    s.wave = Math.min(Math.max(s.wave, s.top - 1), reward.toWave);
+    s.best = Math.max(s.best, s.wave);
+  }
+  if (reward.offersGained > 0 && offers(s).length > 0) {
+    s.offer += reward.offersGained;
+  }
+  if (reward.chests > 0) {
+    s.chests = Math.min(MAX_CHESTS, (s.chests || 0) + reward.chests);
+  }
+}
+
+export function openChests(s, count = 1) {
+  const n = Math.min(s.chests || 0, Math.max(0, Math.floor(count)));
+  if (n <= 0) return { opened: 0, gold: 0, buffAdded: 0 };
+  const gold = Math.ceil(35 * foeGold(s.best) * goldMul(s) * n);
+  const prevBuff = s.chestBuff || 0;
+  s.chests -= n;
+  s.chestsOpened = (s.chestsOpened || 0) + n;
+  s.gold += gold;
+  s.chestBuff = Math.min(MAX_CHEST_BUFF, prevBuff + 60 * n);
+  return { opened: n, gold, buffAdded: s.chestBuff - prevBuff };
+}
+
+/**
+ * Tick real-time timers (independent of game speed x2/x5).
+ * @param {any} s
+ * @param {number} realDt
+ */
+export function tickReal(s, realDt) {
+  if (s.chestBuff > 0) {
+    s.chestBuff = Math.max(0, s.chestBuff - realDt);
+  }
+}
+
 // ---------- choices ----------
+
+export function nextSpeed(s) {
+  s.autoSpeedReturn = false;
+  if (s.told >= 1) {
+    s.speed = s.speed === 1 ? 2 : s.speed === 2 ? 5 : 1;
+  } else {
+    s.speed = s.speed === 1 ? 2 : 1;
+  }
+  return s.speed;
+}
 
 export function buyHero(s, id, n = 1) {
   const h = hero(id);
@@ -282,6 +462,8 @@ export function tell(s) {
     boons: {},
     offer: Math.floor((start - 1) / 10),
     rate: 0,
+    speed: 5,
+    autoSpeedReturn: true,
   });
   for (const k in s.levels) s.levels[k] = 1;
   return p;
@@ -335,6 +517,7 @@ export function begin(s) {
     rush: 0,
     earned: 0,
     clock: 0,
+    autoUpT: 0,
     gate: gateMax(s),
   };
   muster(s, b);
@@ -415,8 +598,8 @@ function spawn(s, b, type, x = SPAWN_X, spec) {
 export function hurt(s, b, f, d, how = {}) {
   if (f.dead) return;
   b.rnd ||= roll;
-  if (f.hard && !how.magic) d *= 0.55;
-  if (f.ghost && how.magic) d *= 0.55;
+  const resist = !!((f.hard && !how.magic) || (f.ghost && how.magic));
+  if (resist) d *= 0.55;
   if (f.boss) d *= 1 + 0.7 * boon(s, 'trum');
   if (f.shell > 0) d *= 0.2;
 
@@ -438,6 +621,7 @@ export function hurt(s, b, f, d, how = {}) {
       type: f.type,
       d,
       crit,
+      resist,
       how: how.kind,
     });
   }
@@ -568,6 +752,8 @@ export function cast(s, b, id) {
 
 function land(s, b, q) {
   const how = { magic: q.magic, kind: q.kind };
+  const ctrlMul = hasSyn(s, 'khongche') ? 1.25 : 1;
+
   if (q.kind === 'rain') {
     const l = alive(b).filter((f) => Math.abs(f.x - q.x) < 1);
     for (const f of l.slice(0, 2)) hurt(s, b, f, q.d);
@@ -609,17 +795,18 @@ function land(s, b, q) {
     }
   }
   if (q.hit === 'poison') {
+    const dur = 3 * ctrlMul;
     f.psn = Math.max(f.psn, q.d * 0.5);
-    f.psnT = 3;
+    f.psnT = Math.max(f.psnT, dur);
     for (const o of alive(b)) {
       if (o !== f && Math.abs(o.x - f.x) < 1.2 && Math.abs(o.y - f.y) < 1.5) {
         o.psn = Math.max(o.psn, q.d * 0.35);
-        o.psnT = 3;
+        o.psnT = Math.max(o.psnT, dur);
       }
     }
   }
-  if (q.hit === 'root' && !f.fly) f.root = f.boss ? 0.25 : 0.9;
-  if (q.hit === 'slow') f.slow = Math.max(f.slow, 2.2);
+  if (q.hit === 'root' && !f.fly) f.root = (f.boss ? 0.25 : 0.9) * ctrlMul;
+  if (q.hit === 'slow') f.slow = Math.max(f.slow, 2.2 * ctrlMul);
   if (q.hit === 'chain') {
     let from = f;
     let d = q.d;
@@ -640,12 +827,19 @@ function land(s, b, q) {
   }
 }
 
-function strike(s, b, slot, h, extra) {
-  const at = SLOTS[slot];
-  const l = alive(b).filter((f) => f.x - at.x < h.range && f.x < SEEN_X);
-  if (!l.length) return false;
-  const d = damage(s, h);
-  l.sort((x, y) => x.x - y.x);
+function pickTarget(s, b, h, l) {
+  const mode = s.targets?.[h.id] || 'front';
+  if (mode === 'boss') {
+    const boss = l.find((o) => o.boss);
+    if (boss) return boss;
+  }
+  if (mode === 'air') {
+    const flying = l.filter((o) => o.y > 0);
+    if (flying.length) return flying[0];
+  }
+  if (mode === 'strong') {
+    return [...l].sort((x, y) => y.hp - x.hp)[0];
+  }
 
   let f = l[0];
   if (h.hit === 'chain') f = l[Math.floor(b.rnd() * Math.min(3, l.length))];
@@ -654,6 +848,17 @@ function strike(s, b, slot, h, extra) {
   if (h.hit === 'slow') f = l.find((o) => !(o.slow > 0.5)) || f;
   if (h.magic) f = l.slice(0, 4).find((o) => o.hard) || f;
   else f = l.slice(0, 3).find((o) => o.ghost) || f;
+  return f;
+}
+
+function strike(s, b, slot, h, extra) {
+  const at = SLOTS[slot];
+  const l = alive(b).filter((f) => f.x - at.x < h.range && f.x < SEEN_X);
+  if (!l.length) return false;
+  const d = damage(s, h);
+  l.sort((x, y) => x.x - y.x);
+
+  const f = pickTarget(s, b, h, l);
 
   if (h.hit === 'flame') {
     b.ev.push({ k: 'flame', slot, x: f.x, y: f.y + f.size * 0.6 });
@@ -682,6 +887,32 @@ function strike(s, b, slot, h, extra) {
   b.swing[slot] = 0;
   if (!extra) b.ev.push({ k: 'shoot', id: h.id });
   return true;
+}
+
+function autoUpgradeTick(s, b) {
+  if (!s.autoUp || b.fallen > 0) return;
+  const active = s.team.filter(Boolean).map(hero).filter((h) => h && (s.levels[h.id] || 0) < MAX_LEVEL);
+  if (!active.length) return;
+
+  let best = null;
+  let bestVal = -1;
+  for (const h of active) {
+    const lv = s.levels[h.id];
+    const cost = heroCost(h, lv, 1);
+    if (!Number.isFinite(cost) || cost <= 0) continue;
+    let val = (power(h, lv + 1) - power(h, lv)) / h.every / cost;
+    if (lv + 1 === nextStar(lv)) val *= 1.5;
+    if (val > bestVal) {
+      bestVal = val;
+      best = { h, cost };
+    }
+  }
+  if (best && s.gold >= best.cost) {
+    const was = stars(s.levels[best.h.id]);
+    if (buyHero(s, best.h.id, 1) && stars(s.levels[best.h.id]) > was) {
+      b.ev.push({ k: 'star', id: best.h.id });
+    }
+  }
 }
 
 let seed = 1;
@@ -721,6 +952,12 @@ export function step(s, b, dt) {
     return;
   }
 
+  b.autoUpT = (b.autoUpT || 0) + dt;
+  if (b.autoUpT >= 0.5) {
+    b.autoUpT = 0;
+    autoUpgradeTick(s, b);
+  }
+
   for (const k of ['shield', 'rain', 'stop', 'fence', 'rush']) {
     if (b[k] > 0) b[k] -= dt;
   }
@@ -752,11 +989,12 @@ export function step(s, b, dt) {
 
   // heroes
   const quick = b.rush > 0 ? 2 : 1;
+  const hasSeen = seen(b).length > 0;
   s.team.forEach((id, i) => {
     b.swing[i] += dt;
     if (!id) return;
     const h = hero(id);
-    if (s.auto && b.ready[id] <= 0 && seen(b).length > 0) {
+    if (s.auto && b.ready[id] <= 0 && hasSeen) {
       if (id !== 'noi' || b.gate < gateMax(s) * 0.7) cast(s, b, id);
     }
     if ((b.cool[i] -= dt * quick) <= 0) {
@@ -918,6 +1156,11 @@ export function step(s, b, dt) {
       }
     }
     s.top = Math.max(s.top, s.best);
+    if (s.autoSpeedReturn && s.wave >= s.top) {
+      s.speed = 2;
+      s.autoSpeedReturn = false;
+      b.ev.push({ k: 'speedDrop', to: 2 });
+    }
     b.ev.push({ k: 'clear', n: was, boss });
     b.pause = boss ? 1.8 : 0.7;
     muster(s, b);
