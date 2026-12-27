@@ -58,6 +58,8 @@ try {
   });
 
   await ok('build outputs both dist/site/ and dist/cong-co-tich.html with relative paths', async () => {
+    const { execFileSync } = await import('node:child_process');
+    execFileSync(process.execPath, [resolve(root, 'tools/build.mjs')], { cwd: root });
     const required = [
       'dist/site/index.html',
       'dist/site/app.js',

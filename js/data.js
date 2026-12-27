@@ -289,6 +289,8 @@ const UNITS = [
 ];
 
 export function short(v) {
+  if (Number.isNaN(v)) return '0';
+  if (!Number.isFinite(v)) return '∞';
   if (v < 1000) return String(Math.floor(v));
   const e = Math.min(UNITS.length - 1, Math.floor(Math.log10(v) / 3 + 1e-9));
   const x = v / 1000 ** e;

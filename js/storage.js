@@ -4,7 +4,7 @@ export const STORAGE_KEY = 'cong-co-tich-1';
 
 const SUPPORTED_VERSIONS = new Set([1, 2]);
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const decoder = new TextDecoder('utf-8', { fatal: true });
 
 /**
  * Encode a save object to a UTF-8 safe Base64 string.
@@ -36,8 +36,13 @@ export function decodeSave(text) {
       bytes[i] = binary.charCodeAt(i);
     }
     const parsed = JSON.parse(decoder.decode(bytes));
-    if (!parsed || typeof parsed !== 'object') return null;
-    if (!SUPPORTED_VERSIONS.has(parsed.v) || !parsed.levels || typeof parsed.levels !== 'object') {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (
+      !SUPPORTED_VERSIONS.has(parsed.v) ||
+      !parsed.levels ||
+      typeof parsed.levels !== 'object' ||
+      Array.isArray(parsed.levels)
+    ) {
       return null;
     }
     return parsed;
@@ -60,14 +65,15 @@ export function loadLocal() {
 }
 
 /**
- * Update save.last and persist to localStorage.
+ * Persist save with updated timestamp without mutating save.last on failure.
  * @param {Record<string, any>} save
  * @returns {boolean}
  */
 export function saveLocal(save) {
-  save.last = Date.now();
+  const now = Date.now();
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...save, last: now }));
+    save.last = now;
     return true;
   } catch {
     return false;

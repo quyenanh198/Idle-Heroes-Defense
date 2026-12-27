@@ -87,15 +87,22 @@ export function renderTeam(s, count) {
       continue;
     }
 
+    const maxed = lv >= MAX_LEVEL;
     const cost = (n) => G.heroCost(h, lv, n);
-    const n = count(cost, Math.max(1, MAX_LEVEL - lv));
+    const n = maxed ? 0 : count(cost, Math.max(1, MAX_LEVEL - lv));
+    const total = maxed ? Infinity : cost(n);
     const star = G.nextStar(lv);
     const from = lv < 10 ? 0 : lv < 25 ? 10 : star - 25;
     put(c.tag, slot < 0 ? 'Nghỉ' : `Cấp ${lv}`);
-    put(c.info, `${slot < 0 ? `Cấp ${lv}. ` : ''}Đòn ${short(G.damage(s, h))}, cấp ${star} mạnh x2`);
-    width(c.fill, (lv - from) / (star - from));
-    put(c.what, `+${n} cấp`);
-    put(c.cost, short(cost(n)));
-    c.buy.disabled = lv >= MAX_LEVEL || s.gold < cost(n);
+    put(
+      c.info,
+      maxed
+        ? `${slot < 0 ? `Cấp ${lv}. ` : ''}Đòn ${short(G.damage(s, h))} (tối đa)`
+        : `${slot < 0 ? `Cấp ${lv}. ` : ''}Đòn ${short(G.damage(s, h))}, cấp ${star} mạnh x2`,
+    );
+    width(c.fill, maxed ? 1 : (lv - from) / (star - from));
+    put(c.what, maxed ? 'Đã tối đa' : `+${n} cấp`);
+    put(c.cost, maxed ? 'Đủ' : short(total));
+    c.buy.disabled = maxed || !Number.isFinite(total) || s.gold < total;
   }
 }

@@ -33,14 +33,20 @@ export function invalidateGate() {
  * @param {(cost: (n: number) => number, maxN?: number) => number} count
  */
 export function renderGate(s, count) {
-  const n = count((k) => G.gateCost(s.gate, k), Math.max(1, MAX_LEVEL - s.gate));
-  const c = G.gateCost(s.gate, n);
+  const maxed = s.gate >= MAX_LEVEL;
+  const n = maxed ? 0 : count((k) => G.gateCost(s.gate, k), Math.max(1, MAX_LEVEL - s.gate));
+  const c = maxed ? Infinity : G.gateCost(s.gate, n);
   const q = $('buygate');
   put($('gatelv'), `Cấp ${s.gate}`);
-  put($('gatenow'), `Chịu được ${short(G.gateMax(s))}, lên ${short(G.gateMax(s, s.gate + n))}`);
-  put(q.querySelector('span'), `+${n} cấp`);
-  put(q.querySelector('i'), short(c));
-  q.disabled = s.gate >= MAX_LEVEL || s.gold < c;
+  put(
+    $('gatenow'),
+    maxed
+      ? `Chịu được ${short(G.gateMax(s))} (tối đa)`
+      : `Chịu được ${short(G.gateMax(s))}, lên ${short(G.gateMax(s, s.gate + n))}`,
+  );
+  put(q.querySelector('span'), maxed ? 'Đã tối đa' : `+${n} cấp`);
+  put(q.querySelector('i'), maxed ? 'Đủ' : short(c));
+  q.disabled = maxed || !Number.isFinite(c) || s.gold < c;
 
   const key = `${s.offer}|${JSON.stringify(s.boons)}|${s.told}`;
   if (key === offerKey) return;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { STORAGE_KEY, encodeSave, decodeSave, watchExternalSave } from '../js/storage.js';
+import { STORAGE_KEY, encodeSave, decodeSave, saveLocal, watchExternalSave } from '../js/storage.js';
 
 let passed = 0;
 function ok(name, f) {
@@ -29,6 +29,26 @@ ok('decodeSave returns null on empty, corrupt or invalid saves', () => {
   assert.equal(decodeSave(btoa('not-json')), null);
   assert.equal(decodeSave(encodeSave({ v: 1, gold: 10 })), null);
   assert.equal(decodeSave(encodeSave({ v: 99, levels: { noi: 1 } })), null);
+  assert.equal(decodeSave(encodeSave({ v: 1, levels: [] })), null);
+  // Invalid UTF-8 continuation byte inside a JSON string literal.
+  const badUtf8 = btoa('{"v":1,"levels":{"noi":1},"note":"\xff"}');
+  assert.equal(decodeSave(badUtf8), null);
+});
+
+ok('saveLocal does not mutate save.last when localStorage.setItem throws', () => {
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = /** @type {any} */ ({
+    setItem() {
+      throw new Error('QuotaExceededError');
+    },
+  });
+  try {
+    const s = { v: 1, last: 12345 };
+    assert.equal(saveLocal(s), false);
+    assert.equal(s.last, 12345);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
 });
 
 ok('watchExternalSave filters STORAGE_KEY, ignores empty newValue, and unsubscribes', () => {

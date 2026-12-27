@@ -22,6 +22,8 @@ let tab = 'team';
 
 A.mute(s.mute);
 
+let lastWall = Date.now();
+
 function save() {
   if (wiped || externalLock) return;
   saveLocal(s);
@@ -47,6 +49,7 @@ function refresh(all = false) {
 function applyImported(raw) {
   s = G.revive(raw);
   s.last = Date.now();
+  lastWall = s.last;
   b = G.begin(s);
   externalLock = false;
   warnedExternal = false;
@@ -78,7 +81,8 @@ function handleWipe() {
 
 function welcome() {
   const reward = G.away(s);
-  s.last = Date.now();
+  lastWall = Date.now();
+  s.last = lastWall;
   if (!reward || reward.gold < 1) return;
   s.gold += reward.gold;
   if (reward.sec > 300) {
@@ -209,7 +213,13 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('pagehide', save);
 setInterval(() => {
-  if (!document.hidden) save();
+  if (document.hidden) return;
+  if (Date.now() - lastWall > 60_000) {
+    welcome();
+    return;
+  }
+  lastWall = Date.now();
+  save();
 }, 5000);
 
 // ---------- boot & loop ----------
@@ -242,7 +252,6 @@ storageCheck();
 welcome();
 
 let was = performance.now();
-let lastWall = Date.now();
 let slow = 0;
 
 function frame(now) {
@@ -250,7 +259,6 @@ function frame(now) {
 
   const nowWall = Date.now();
   if (nowWall - lastWall > 60_000) {
-    lastWall = nowWall;
     welcome();
     was = now;
     return;

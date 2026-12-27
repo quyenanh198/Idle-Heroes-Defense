@@ -161,6 +161,8 @@ ok('words and lists fit together', () => {
   assert.equal(short(999), '999');
   assert.equal(short(1234), '1,23K');
   assert.equal(short(1e6), '1,00M');
+  assert.equal(short(Infinity), '∞');
+  assert.equal(short(NaN), '0');
 });
 
 // ---------- Phase 1 regression checks ----------
