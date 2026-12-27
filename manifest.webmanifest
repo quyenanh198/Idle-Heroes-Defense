@@ -1,7 +1,7 @@
 {
   "name": "Cổng Cổ Tích",
   "short_name": "Cổ Tích",
-  "description": "Game thủ thành nhàn rỗi tám người bạn cổ tích giữ một cánh cổng.",
+  "description": "Game thủ thành nhàn rỗi mười sáu người bạn cổ tích giữ một cánh cổng.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

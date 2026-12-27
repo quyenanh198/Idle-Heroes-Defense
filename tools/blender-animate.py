@@ -1,5 +1,5 @@
 """
-Blender 4.0 headless 2.5D skeletal animation pipeline for Cổng Cổ Tích.
+Blender headless 2.5D skeletal animation pipeline for Cổng Cổ Tích.
 
 For each character texture in art/<id>.webp, this script:
   1. Builds a 20x20 subdivided 2.5D mesh with subtle convex volume and exact UVs.
@@ -23,52 +23,74 @@ from mathutils import Euler, Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 ART_DIR = os.path.join(ROOT, 'art')
-TMP_DIR = os.path.join(ROOT, '.tmp-anim')
+TMP_DIR = os.environ.get('ANIM_TMP') or os.path.join(ROOT, '.tmp-anim')
 
-PAD_TOP = 0.16
-PAD_BOTTOM = 0.08
-PAD_X = 0.22
+PAD_TOP = 0.2
+PAD_BOTTOM = 0.12
+PAD_X = 0.3
 CAM_H = 1.0 + PAD_TOP + PAD_BOTTOM
 CAM_Z = (1.0 + PAD_TOP - PAD_BOTTOM) * 0.5
 
-# 32 unique characters: 8 heroes, 16 foes, 8 bosses (aliases bicon->bi, keocon->keo).
+# 16 heroes, 15 foes, 11 bosses (aliases bicon->bi, keocon->keo): (archetype, frame height, fps).
+H, BOSS_H = 256, 400
 CHARACTERS = {
     # Heroes
-    'noi': ('hero_melee', 144, 6),
-    'la': ('hero_ranged', 144, 7),
-    'bot': ('hero_melee', 144, 6),
-    'coc': ('hero_ranged', 144, 7),
-    'may': ('hero_float', 144, 6),
-    'gai': ('hero_melee', 144, 7),
-    'tic': ('hero_ranged', 144, 8),
-    'rong': ('hero_float', 144, 7),
+    'noi': ('hero_melee', H, 6),
+    'la': ('hero_ranged', H, 7),
+    'bot': ('hero_melee', H, 6),
+    'coc': ('hero_ranged', H, 7),
+    'sen': ('hero_ranged', H, 6),
+    'hac': ('hero_ranged', H, 6),
+    'kiem': ('hero_melee', H, 7),
+    'no': ('hero_ranged', H, 7),
+    'thuy': ('hero_ranged', H, 6),
+    'sao': ('hero_ranged', H, 7),
+    'meo': ('hero_ranged', H, 6),
+    'ren': ('hero_melee', H, 6),
+    'thuoc': ('hero_ranged', H, 7),
+    'trong': ('hero_melee', H, 7),
+    'khi': ('hero_melee', H, 8),
+    'rong': ('hero_melee', H, 6),
     # Foes
-    'nam': ('foe_walk', 144, 8),
-    'sau': ('foe_crawl', 144, 9),
-    'bi': ('foe_walk', 144, 8),
-    'qua': ('foe_fly', 144, 10),
-    'oc': ('foe_crawl', 144, 6),
-    'ma': ('foe_ghost', 144, 6),
-    'da': ('foe_crawl', 144, 6),
-    'de': ('foe_walk', 144, 10),
-    'giap': ('foe_walk', 144, 7),
-    'nen': ('foe_ghost', 144, 7),
-    'bang': ('foe_crawl', 144, 6),
-    'suong': ('foe_ghost', 144, 7),
-    'keo': ('foe_walk', 144, 8),
-    'banhquy': ('foe_walk', 144, 7),
-    'sao': ('foe_fly', 144, 9),
-    'co': ('foe_fly', 144, 10),
+    'nam': ('foe_walk', H, 8),
+    'nhen': ('foe_crawl', H, 10),
+    'bi': ('foe_walk', H, 8),
+    'qua': ('foe_fly', H, 10),
+    'oc': ('foe_crawl', H, 6),
+    'cua': ('foe_walk', H, 8),
+    'soi': ('foe_walk', H, 9),
+    'da': ('foe_walk', H, 6),
+    'heo': ('foe_walk', H, 10),
+    'bang': ('foe_crawl', H, 6),
+    'suong': ('foe_ghost', H, 7),
+    'keo': ('foe_walk', H, 8),
+    'banhquy': ('foe_walk', H, 7),
+    'tinhsao': ('foe_fly', H, 9),
+    'co': ('foe_fly', H, 10),
     # Bosses
-    'vuanam': ('boss', 168, 7),
-    'bunhin': ('boss', 168, 7),
-    'rua': ('boss', 168, 6),
-    'ongda': ('boss', 168, 6),
-    'mo': ('boss', 168, 7),
-    'thuytinh': ('boss', 168, 7),
-    'keocung': ('boss', 168, 7),
-    'dongho': ('boss', 168, 7),
+    'vuanam': ('boss', BOSS_H, 7),
+    'cayda': ('boss', BOSS_H, 6),
+    'trau': ('boss', BOSS_H, 7),
+    'rua': ('boss', BOSS_H, 6),
+    'casau': ('boss', BOSS_H, 6),
+    'ho': ('boss', BOSS_H, 7),
+    'cao': ('boss', BOSS_H, 7),
+    'rongxanh': ('boss', BOSS_H, 7),
+    'thuytinh': ('boss', BOSS_H, 7),
+    'keocung': ('boss', BOSS_H, 7),
+    'dongho': ('boss', BOSS_H, 7),
 }
+# Foes painted facing the field; js/scene.js turns them round. All other foes already face the gate, so their moves are mirrored here.
+FACE_RIGHT = {'bang', 'suong', 'keo', 'banhquy', 'tinhsao', 'co', 'thuytinh', 'keocung', 'dongho'}
+
+
+def mirrored(pose):
+    """The same move for a picture that faces left."""
+    out = {}
+    for name, (loc, rot, scl) in pose.items():
+        side = {'left': 'right', 'right': 'left'}.get(name, name)
+        out[side] = ((-loc[0], loc[1], loc[2]), (rot[0], -rot[1], -rot[2]), scl)
+    return out
 
 
 def parse_args():
@@ -425,6 +447,8 @@ def build_character_scene(char_id, tex_path, archetype, target_h):
     for frame in range(8):
         scene.frame_set(frame)
         poses = pose_for(archetype, frame)
+        if not archetype.startswith('hero') and char_id not in FACE_RIGHT:
+            poses = mirrored(poses)
         for name, (loc, rot_deg, scl) in poses.items():
             pb = arm_obj.pose.bones[name]
             dx, _dy, dz = loc

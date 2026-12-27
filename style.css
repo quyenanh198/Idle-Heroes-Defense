@@ -281,3 +281,7 @@ dl{display:grid;gap:5px;margin:0}dl>div{display:flex;justify-content:space-betwe
   font-weight: 700;
 }
 
+@media (max-width:430px){#auto{font-size:13.5px;letter-spacing:-.2px}}
+
+/* Three buttons on the right: tighter on phones so the last one stays on the screen. */
+@media (max-width:430px){#hud{gap:3px}.where{min-width:0;padding-left:0;padding-right:0}.tools{gap:4px}.tools button{min-width:36px}.coin{font-size:15px;padding-right:9px;gap:4px}}

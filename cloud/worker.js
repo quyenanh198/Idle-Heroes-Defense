@@ -135,6 +135,11 @@ export default {
         );
       }
 
+      // A page still running the older game does not know the newer heroes and would drop them.
+      if (existing && (Number(body.save.v) || 1) < (Number(JSON.parse(existing.save_json).v) || 1)) {
+        return json({ error: 'outdated' }, 426);
+      }
+
       const device = typeof body.device === 'string' ? body.device.slice(0, 40) : '';
       const clean = revive(migrate(body.save));
       const newRev = (existing ? Number(existing.rev) : 0) + 1;

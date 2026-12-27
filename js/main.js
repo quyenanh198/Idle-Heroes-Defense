@@ -269,7 +269,7 @@ document.addEventListener('click', (e) => {
 
   const d = q.dataset;
   const got = (ok) => {
-    A.play(ok ? 'buy' : 'no');
+    A.play(ok ? 'buy' : 'deny');
     refresh(true);
   };
 
@@ -311,7 +311,7 @@ document.addEventListener('click', (e) => {
   } else if (d.look) {
     openLook(d.look, { getState: () => s, refresh });
   } else if (d.cast) {
-    if (!G.cast(s, b, d.cast)) A.play('no');
+    if (!G.cast(s, b, d.cast)) A.play('deny');
     refresh();
   } else if (d.tab) {
     tab = d.tab;

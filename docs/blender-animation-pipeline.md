@@ -1,6 +1,6 @@
-# Pipeline Hoạt ảnh Nhân vật bằng Blender 4.0
+# Pipeline Hoạt ảnh Nhân vật bằng Blender
 
-Tài liệu kỹ thuật mô tả cách dựng xương (rigging), tạo hoạt ảnh 2.5D và kết xuất chuỗi khung hình (sprite sheet) bằng **Blender 4.0** cho toàn bộ **32 nhân vật** trong **Cổng Cổ Tích** (8 anh hùng, 16 quái, 8 trùm).
+Tài liệu kỹ thuật mô tả cách dựng xương (rigging), tạo hoạt ảnh 2.5D và kết xuất chuỗi khung hình (sprite sheet) bằng **Blender** cho toàn bộ **42 nhân vật** trong **Cổng Cổ Tích** (16 anh hùng, 15 quái, 11 trùm).
 
 ---
 
@@ -10,7 +10,7 @@ Tài liệu kỹ thuật mô tả cách dựng xương (rigging), tạo hoạt �
 art/<id>.webp (tranh cổ tích gốc)
         │
         ▼
-tools/blender-animate.py   (Blender 4.0 headless, Cycles CPU, Standard sRGB)
+tools/blender-animate.py   (Blender headless, Cycles CPU, Standard sRGB)
   ├─ Lưới 20×20 có độ phồng 2.5D (y = -0.045 * (1 - r²))
   ├─ Armature 5 xương đồng trục (root, torso, head, left, right)
   ├─ Trọng số đỉnh Gaussian chuẩn hoá mượt
@@ -59,14 +59,16 @@ Mỗi sprite sheet gồm đúng **8 khung hình** (`frames = 8`):
 
 | Archetype | Nhân vật | Chiều cao khung | FPS | Đặc trưng chuyển động |
 | --- | --- | --- | --- | --- |
-| `hero_melee` | `noi`, `bot`, `gai` | 144px | 6–7 | Thở nhịp nhàng, giương vũ khí lấy đà rồi bổ mạnh về trước |
-| `hero_ranged` | `la`, `coc`, `tic` | 144px | 7–8 | Nhún nhấp nhẹ, kéo cung/ná lùi sau rồi giật nảy khi bắn |
-| `hero_float` | `may`, `rong` | 144px | 6–7 | Lơ lửng + vỗ cánh/mây hai bên, vọt lên khi tung đòn |
-| `foe_walk` | `nam`, `bi`, `de`, `giap`, `keo`, `banhquy` | 144px | 7–10 | Bước nhún lắc hai bên, húc mạnh vào cổng khi áp sát |
-| `foe_crawl` | `sau`, `oc`, `da`, `bang` | 144px | 6–9 | Co duỗi thân theo kiểu sâu đo / trượt nặng, dập mạnh khi đánh |
-| `foe_fly` | `qua`, `co`, `sao` | 144px | 9–10 | Vỗ cánh biên độ lớn (`±28°`), bổ nhào khi tấn công |
-| `foe_ghost` | `ma`, `nen`, `suong` | 144px | 6–7 | Uốn lượn chữ S ngược pha giữa thân và đầu, bùng sáng khi tấn công |
-| `boss` | `vuanam`, `bunhin`, `rua`, `ongda`, `mo`, `thuytinh`, `keocung`, `dongho` | 168px | 6–7 | Bước dậm nặng nề, gồng người rồi giáng chiêu trùm |
+| `hero_melee` | `noi`, `bot`, `kiem`, `ren`, `trong`, `khi`, `rong` | 256px | 6–7 | Thở nhịp nhàng, giương vũ khí lấy đà rồi bổ mạnh về trước |
+| `hero_ranged` | `la`, `coc`, `sen`, `hac`, `no`, `thuy`, `sao`, `meo`, `thuoc` | 256px | 7–8 | Nhún nhấp nhẹ, kéo cung/ná lùi sau rồi giật nảy khi bắn |
+| `hero_float` | (chưa dùng) | 256px | 6–7 | Lơ lửng + vỗ cánh/mây hai bên, vọt lên khi tung đòn |
+| `foe_walk` | `nam`, `bi`, `cua`, `soi`, `da`, `heo`, `keo`, `banhquy` | 256px | 7–10 | Bước nhún lắc hai bên, húc mạnh vào cổng khi áp sát |
+| `foe_crawl` | `nhen`, `oc`, `bang` | 256px | 6–9 | Co duỗi thân theo kiểu sâu đo / trượt nặng, dập mạnh khi đánh |
+| `foe_fly` | `qua`, `co`, `tinhsao` | 256px | 9–10 | Vỗ cánh biên độ lớn (`±28°`), bổ nhào khi tấn công |
+| `foe_ghost` | `suong` | 256px | 6–7 | Uốn lượn chữ S ngược pha giữa thân và đầu, bùng sáng khi tấn công |
+| `boss` | `vuanam`, `cayda`, `trau`, `rua`, `casau`, `ho`, `cao`, `rongxanh`, `thuytinh`, `keocung`, `dongho` | 400px | 6–7 | Bước dậm nặng nề, gồng người rồi giáng chiêu trùm |
+
+Quái được vẽ nhìn về phía cổng (bên trái) thì động tác được lật lại; chín con vẽ nhìn sang phải nằm trong `FACE_RIGHT`, `js/scene.js` lật cả hình.
 
 Hai biến thể nhỏ dùng chung sprite sheet với bản gốc (alias ở runtime trong `js/scene.js`): `bicon → bi`, `keocon → keo`.
 
@@ -76,7 +78,7 @@ Hai biến thể nhỏ dùng chung sprite sheet với bản gốc (alias ở run
 
 - **Render engine:** Cycles CPU (`samples = 4`, `max_bounces = 0`, `transparent_max_bounces = 2`, `film_transparent = True`). Không cần GPU hay X11, tốc độ ~0,02 giây/khung.
 - **Màu sắc:** `view_transform = 'Standard'` kết hợp shader `Image Texture → Emission (1.0)` trộn với `Transparent BSDF` theo kênh `Alpha`, giữ 100% độ tươi của tranh vẽ tay gốc.
-- **Camera Orthographic:** `sensor_fit = 'VERTICAL'`, `ortho_scale = 1 + PAD_TOP + PAD_BOTTOM = 1.24` (`PAD_TOP = 0.16`, `PAD_BOTTOM = 0.08`, `PAD_X = 0.22`).
+- **Camera Orthographic:** `sensor_fit = 'VERTICAL'`, `ortho_scale = 1 + PAD_TOP + PAD_BOTTOM = 1.32` (`PAD_TOP = 0.2`, `PAD_BOTTOM = 0.12`, `PAD_X = 0.3`).
 - **Căn toạ độ trên Canvas (`js/scene.js`):**
   - Chiều cao vẽ khung: `drawH = h * (1 + padTop + padBottom)`
   - Chiều rộng vẽ khung: `drawW = drawH * (fw / fh)`
@@ -90,7 +92,7 @@ Hai biến thể nhỏ dùng chung sprite sheet với bản gốc (alias ở run
 Yêu cầu cài Blender 4.0+ (`sudo apt-get install -y blender`) và Python 3 + Pillow.
 
 ```bash
-# Kết xuất và đóng gói toàn bộ 32 nhân vật
+# Kết xuất và đóng gói toàn bộ 42 nhân vật
 npm run anim:build
 
 # Chỉ kết xuất thử một vài nhân vật (và lưu file .blend để mở kiểm tra trong Blender GUI)
@@ -98,4 +100,4 @@ blender --background --python tools/blender-animate.py -- --only noi,qua --save-
 python3 tools/pack-anims.py --keep-frames
 ```
 
-Sau khi tái sinh, chạy `npm run lint && npm run typecheck && npm run build && npm test` để kiểm tra đủ 32 sprite sheet, metadata `js/anim-data.js`, bản tĩnh `dist/site/art/anim/` và bản 1 tệp `dist/cong-co-tich.html`.
+Sau khi tái sinh, chạy `npm run lint && npm run typecheck && npm run build && npm test` để kiểm tra đủ 42 sprite sheet, metadata `js/anim-data.js`, bản tĩnh `dist/site/art/anim/` và bản 1 tệp `dist/cong-co-tich.html`.

@@ -3,7 +3,7 @@
 export const STORAGE_KEY = 'cong-co-tich-1';
 const SYNC_CHANNEL = 'cong-co-tich-sync';
 
-const SUPPORTED_VERSIONS = new Set([1, 2]);
+const SUPPORTED_VERSIONS = new Set([1, 2, 3]);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
