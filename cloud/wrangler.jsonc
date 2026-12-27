@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "defense",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  "routes": [
+    {
+      "pattern": "chat.lazybutts.com/defense",
+      "zone_name": "lazybutts.com"
+    },
+    {
+      "pattern": "chat.lazybutts.com/defense/*",
+      "zone_name": "lazybutts.com"
+    }
+  ],
+  "assets": {
+    "directory": "../dist/site",
+    "binding": "ASSETS",
+    "run_worker_first": ["/defense", "/defense/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "defense-db",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+    }
+  ],
+  "services": [
+    {
+      "binding": "CHAT",
+      "service": "chat"
+    }
+  ]
+}

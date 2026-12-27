@@ -3,9 +3,20 @@ import { BOONS, MAX_LEVEL, place, short } from './data.js';
 import * as G from './sim.js';
 import * as V from './scene.js';
 import * as A from './sound.js';
-import { loadLocal, saveLocal, clearLocal, checkStorage, watchExternalSave } from './storage.js';
+import {
+  loadLocal,
+  saveLocal,
+  clearLocal,
+  checkStorage,
+  watchExternalSave,
+  storageKeyFor,
+  fetchMe,
+  fetchCloudSave,
+  pushCloudSave,
+  fetchLeaderboard,
+} from './storage.js';
 import { $, put } from './ui/dom.js';
-import { toast, openLook, openTell, openMenu, openWelcome } from './ui/dialogs.js';
+import { toast, openLook, openTell, openMenu, openWelcome, openAccountChoice, openLeaderboard } from './ui/dialogs.js';
 import { initTeam, renderTeam, resetTeamPortraits } from './ui/team.js';
 import { initGate, renderGate, invalidateGate } from './ui/gate.js';
 import { initBook, renderBook } from './ui/book.js';
@@ -19,6 +30,12 @@ let warnedExternal = false;
 let warnedStorage = false;
 let many = 1;
 let tab = 'team';
+/** @type {{ id: string, username: string, display_name: string, avatar_at: number | null } | null} */
+let currentUser = null;
+let cloudRev = 0;
+let syncing = false;
+let dirty = false;
+let conflictOpen = false;
 
 A.mute(s.mute);
 A.setVolumes(s.sfxVol, s.bgmVol);
@@ -28,7 +45,122 @@ let lastWall = Date.now();
 
 function save() {
   if (wiped || externalLock) return;
-  saveLocal(s);
+  saveLocal(s, currentUser?.id ?? null);
+  dirty = true;
+}
+
+function loadStateObject(raw, rev = 0) {
+  s = G.revive(raw);
+  s.rev = rev;
+  cloudRev = rev;
+  s.last = Date.now();
+  lastWall = s.last;
+  b = G.begin(s);
+  externalLock = false;
+  warnedExternal = false;
+  dirty = false;
+  A.mute(s.mute);
+  A.setVolumes(s.sfxVol, s.bgmVol);
+  A.setLand(place(s.wave).id);
+  put($('speed'), `x${s.speed}`);
+  resetCrewButtons();
+  resetTeamPortraits();
+  invalidateGate();
+  saveLocal(s, currentUser?.id ?? null);
+  refresh(true);
+}
+
+function promptConflict(serverSave, serverRev) {
+  if (conflictOpen || !serverSave) return;
+  conflictOpen = true;
+  openAccountChoice({
+    title: 'Xung đột bản lưu',
+    text: `Máy này đang ở đợt ${s.top} (${s.told} lần kể). Đám mây đang ở đợt ${serverSave.top || 1} (${serverSave.told || 0} lần kể). Bạn muốn giữ bản nào?`,
+    primaryLabel: `Giữ bản đám mây (đợt ${serverSave.top || 1})`,
+    secondaryLabel: `Ghi đè bằng bản máy này (đợt ${s.top})`,
+    onPrimary: () => {
+      conflictOpen = false;
+      loadStateObject(serverSave, serverRev);
+      toast('Đã tải bản lưu từ đám mây');
+    },
+    onSecondary: () => {
+      conflictOpen = false;
+      cloudRev = serverRev;
+      dirty = true;
+      syncCloud({ force: true });
+    },
+  });
+}
+
+async function syncCloud({ force = false, keepalive = false } = {}) {
+  if (!currentUser || wiped || externalLock || syncing || (!dirty && !force)) return;
+  syncing = true;
+  try {
+    const res = await pushCloudSave({ ...s, rev: cloudRev }, cloudRev, { keepalive });
+    if (res.ok) {
+      cloudRev = res.rev ?? cloudRev + 1;
+      s.rev = cloudRev;
+      dirty = false;
+      saveLocal(s, currentUser.id);
+    } else if (res.status === 409 && res.serverSave) {
+      promptConflict(res.serverSave, res.serverRev ?? cloudRev);
+    }
+  } finally {
+    syncing = false;
+  }
+}
+
+async function initCloud() {
+  const user = await fetchMe();
+  if (!user) return;
+  currentUser = user;
+  const userLocal = loadLocal(user.id);
+  const cloud = await fetchCloudSave();
+
+  if (cloud?.save && userLocal) {
+    const localRev = Number(userLocal.rev) || 0;
+    if (cloud.rev !== localRev) {
+      loadStateObject(userLocal, localRev);
+      promptConflict(cloud.save, cloud.rev);
+      return;
+    }
+    loadStateObject(cloud.save, cloud.rev);
+    return;
+  }
+  if (cloud?.save) {
+    loadStateObject(cloud.save, cloud.rev);
+    return;
+  }
+  if (userLocal) {
+    loadStateObject(userLocal, Number(userLocal.rev) || 0);
+    dirty = true;
+    await syncCloud({ force: true });
+    return;
+  }
+  // Signed in for the first time on this device with no cloud save yet.
+  if (s.top > 1 || s.kills > 0) {
+    openAccountChoice({
+      title: 'Liên kết tiến trình khách?',
+      text: `Phát hiện bản lưu khách ở đợt ${s.top} trên máy này. Bạn có muốn chép sang tài khoản ${user.display_name || user.username} không?`,
+      primaryLabel: 'Mang vào tài khoản Chat',
+      secondaryLabel: 'Bắt đầu mới trên tài khoản',
+      onPrimary: () => {
+        saveLocal(s, user.id);
+        cloudRev = 0;
+        dirty = true;
+        syncCloud({ force: true });
+        toast('Đã chuyển tiến trình sang tài khoản Chat');
+      },
+      onSecondary: () => {
+        loadStateObject(G.fresh(), 0);
+        dirty = true;
+        syncCloud({ force: true });
+      },
+    });
+  } else {
+    saveLocal(s, user.id);
+    dirty = true;
+  }
 }
 
 function storageCheck() {
@@ -49,21 +181,9 @@ function refresh(all = false) {
 }
 
 function applyImported(raw) {
-  s = G.revive(raw);
-  s.last = Date.now();
-  lastWall = s.last;
-  b = G.begin(s);
-  externalLock = false;
-  warnedExternal = false;
-  A.mute(s.mute);
-  A.setVolumes(s.sfxVol, s.bgmVol);
-  A.setLand(place(s.wave).id);
-  put($('speed'), `x${s.speed}`);
-  resetCrewButtons();
-  resetTeamPortraits();
-  invalidateGate();
-  save();
-  refresh(true);
+  loadStateObject(raw, cloudRev);
+  dirty = true;
+  syncCloud({ force: true });
 }
 
 function handleTell() {
@@ -73,6 +193,7 @@ function handleTell() {
   invalidateGate();
   resetCrewButtons();
   save();
+  syncCloud();
   A.play('gift');
   toast('Tăng tốc x5 để lướt nhanh qua các đợt cũ');
   document.querySelector('[data-tab=book]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -80,7 +201,7 @@ function handleTell() {
 
 function handleWipe() {
   wiped = true;
-  clearLocal();
+  clearLocal(currentUser?.id ?? null);
   location.reload();
 }
 
@@ -92,6 +213,7 @@ function openChestBatch(how) {
   const relicNote = r.newRelics?.length ? ` • Cổ vật: ${r.newRelics.map((x) => x.name).join(', ')}` : '';
   toast(`Mở ${r.opened} rương: +${short(r.gold)} vàng & +${r.buffAdded}s tăng lực${relicNote}`);
   save();
+  syncCloud();
   refresh(true);
 }
 
@@ -198,8 +320,17 @@ document.addEventListener('click', (e) => {
     }
   } else if (q.id === 'tell') {
     openTell({ getState: () => s, onTell: handleTell });
+  } else if (q.id === 'rank') {
+    openLeaderboard({ user: currentUser, fetchLeaderboard });
   } else if (q.id === 'menu') {
-    openMenu({ getState: () => s, onImport: applyImported, onWipe: handleWipe, onSave: save });
+    openMenu({
+      getState: () => s,
+      onImport: applyImported,
+      onWipe: handleWipe,
+      onSave: save,
+      getUser: () => currentUser,
+      onSync: () => syncCloud({ force: true }),
+    });
   }
 });
 
@@ -249,20 +380,30 @@ addEventListener('keydown', (e) => {
 
 // ---------- lifecycle & cross-tab sync ----------
 
-watchExternalSave(() => {
-  externalLock = true;
-  if (!warnedExternal) {
-    warnedExternal = true;
-    toast('Đã có bản lưu mới ở tab khác — hãy tải lại trang để tránh ghi đè');
-  }
-});
+watchExternalSave(
+  () => {
+    externalLock = true;
+    if (!warnedExternal) {
+      warnedExternal = true;
+      toast('Đã có bản lưu mới ở tab khác — hãy tải lại trang để tránh ghi đè');
+    }
+  },
+  () => storageKeyFor(currentUser?.id ?? null),
+);
 
 document.addEventListener('visibilitychange', () => {
   A.setPaused(document.hidden);
-  if (document.hidden) save();
-  else welcome();
+  if (document.hidden) {
+    save();
+    syncCloud({ keepalive: true });
+  } else {
+    welcome();
+  }
 });
-addEventListener('pagehide', save);
+addEventListener('pagehide', () => {
+  save();
+  syncCloud({ keepalive: true });
+});
 setInterval(() => {
   if (document.hidden) return;
   if (Date.now() - lastWall > 60_000) {
@@ -272,6 +413,11 @@ setInterval(() => {
   lastWall = Date.now();
   save();
 }, 5000);
+setInterval(() => {
+  if (!document.hidden && currentUser && dirty && !externalLock) {
+    syncCloud();
+  }
+}, 15_000);
 
 // ---------- boot & loop ----------
 
@@ -301,6 +447,16 @@ put($('speed'), `x${s.speed}`);
 onResize();
 storageCheck();
 welcome();
+initCloud();
+
+if (
+  typeof location !== 'undefined' &&
+  location.protocol.startsWith('http') &&
+  !globalThis.ART &&
+  'serviceWorker' in navigator
+) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 
 let was = performance.now();
 let slow = 0;
@@ -338,6 +494,8 @@ function frame(now) {
         } else if (ev.k === 'relic') {
           A.play('gift');
           toast(`Mở khoá cổ vật: ${ev.name}`);
+          save();
+          syncCloud();
         }
       }
       V.hear(s, b);

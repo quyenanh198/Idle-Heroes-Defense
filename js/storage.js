@@ -1,10 +1,19 @@
 // Local persistence and UTF-8 safe save export/import codec.
 
 export const STORAGE_KEY = 'cong-co-tich-1';
+const SYNC_CHANNEL = 'cong-co-tich-sync';
 
 const SUPPORTED_VERSIONS = new Set([1, 2]);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
+
+/**
+ * Resolve the localStorage key for a guest or signed-in user.
+ * @param {string | null} [userId]
+ */
+export function storageKeyFor(userId = null) {
+  return userId ? `${STORAGE_KEY}:u:${userId}` : STORAGE_KEY;
+}
 
 /**
  * Encode a save object to a UTF-8 safe Base64 string.
@@ -52,12 +61,31 @@ export function decodeSave(text) {
 }
 
 /**
+ * Create a BroadcastChannel when supported by the browser.
+ * @returns {BroadcastChannel | null}
+ */
+function openChannel() {
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      return new BroadcastChannel(SYNC_CHANNEL);
+    }
+  } catch {
+    // Ignore unsupported environments.
+  }
+  return null;
+}
+
+/** @type {BroadcastChannel | null} */
+let writeChannel = null;
+
+/**
  * Read the raw save object from localStorage.
+ * @param {string | null} [userId]
  * @returns {Record<string, any> | null}
  */
-export function loadLocal() {
+export function loadLocal(userId = null) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKeyFor(userId));
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -67,13 +95,18 @@ export function loadLocal() {
 /**
  * Persist save with updated timestamp without mutating save.last on failure.
  * @param {Record<string, any>} save
+ * @param {string | null} [userId]
  * @returns {boolean}
  */
-export function saveLocal(save) {
+export function saveLocal(save, userId = null) {
   const now = Date.now();
+  const key = storageKeyFor(userId);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...save, last: now }));
+    const payload = JSON.stringify({ ...save, last: now });
+    localStorage.setItem(key, payload);
     save.last = now;
+    writeChannel ??= openChannel();
+    writeChannel?.postMessage({ key, payload });
     return true;
   } catch {
     return false;
@@ -82,10 +115,11 @@ export function saveLocal(save) {
 
 /**
  * Remove the local save entry.
+ * @param {string | null} [userId]
  */
-export function clearLocal() {
+export function clearLocal(userId = null) {
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(storageKeyFor(userId));
   } catch {
     // Nothing kept or storage blocked.
   }
@@ -107,18 +141,136 @@ export function checkStorage() {
 }
 
 /**
- * Listen for writes to STORAGE_KEY made by another tab.
+ * Listen for writes to the active storage key made by another tab.
  * @param {(newValue: string) => void} onChange
+ * @param {() => string} [getKey]
  * @returns {() => void}
  */
-export function watchExternalSave(onChange) {
+export function watchExternalSave(onChange, getKey = () => STORAGE_KEY) {
   const win = globalThis.window;
-  if (!win || typeof win.addEventListener !== 'function') return () => {};
-  const handler = (event) => {
-    if (event.key === STORAGE_KEY && event.newValue) {
-      onChange(event.newValue);
-    }
+  const cleanups = [];
+  if (win && typeof win.addEventListener === 'function') {
+    const handler = (event) => {
+      if (event.key === getKey() && event.newValue) {
+        onChange(event.newValue);
+      }
+    };
+    win.addEventListener('storage', handler);
+    cleanups.push(() => win.removeEventListener('storage', handler));
+  }
+  const ch = openChannel();
+  if (ch) {
+    const onMsg = (event) => {
+      const msg = event?.data;
+      if (msg && msg.key === getKey() && typeof msg.payload === 'string' && msg.payload) {
+        onChange(msg.payload);
+      }
+    };
+    ch.addEventListener('message', onMsg);
+    cleanups.push(() => {
+      ch.removeEventListener('message', onMsg);
+      ch.close();
+    });
+  }
+  return () => {
+    for (const fn of cleanups) fn();
   };
-  win.addEventListener('storage', handler);
-  return () => win.removeEventListener('storage', handler);
+}
+
+// ---------- Cloudflare / Chat cloud sync ----------
+
+const canCloud = () =>
+  typeof fetch === 'function' &&
+  typeof location !== 'undefined' &&
+  location.protocol.startsWith('http') &&
+  !globalThis.ART;
+
+/**
+ * Fetch the signed-in Chat user via `./api/me`. Returns null when guest/offline.
+ * @returns {Promise<{ id: string, username: string, display_name: string, avatar_at: number | null } | null>}
+ */
+export async function fetchMe() {
+  if (!canCloud()) return null;
+  try {
+    const res = await fetch('./api/me', { credentials: 'include', cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.user?.id ? data.user : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch the signed-in user's cloud save and revision.
+ * @returns {Promise<{ save: Record<string, any> | null, rev: number, updatedAt: number | null } | null>}
+ */
+export async function fetchCloudSave() {
+  if (!canCloud()) return null;
+  try {
+    const res = await fetch('./api/save', { credentials: 'include', cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return {
+      save: data?.save ?? null,
+      rev: Number(data?.rev) || 0,
+      updatedAt: data?.updatedAt ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Push a save snapshot with optimistic locking (`baseRev`).
+ * @param {Record<string, any>} save
+ * @param {number} baseRev
+ * @param {{ keepalive?: boolean }} [opts]
+ * @returns {Promise<{ ok: boolean, status: number, rev?: number, updatedAt?: number, serverSave?: Record<string, any>, serverRev?: number }>}
+ */
+export async function pushCloudSave(save, baseRev, opts = {}) {
+  if (!canCloud()) return { ok: false, status: 0 };
+  try {
+    const res = await fetch('./api/save', {
+      method: 'PUT',
+      credentials: 'include',
+      keepalive: !!opts.keepalive,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ save, baseRev }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 409) {
+      return {
+        ok: false,
+        status: 409,
+        serverSave: data?.serverSave,
+        serverRev: Number(data?.serverRev) || 0,
+      };
+    }
+    if (!res.ok) return { ok: false, status: res.status };
+    return {
+      ok: true,
+      status: res.status,
+      rev: Number(data?.rev) || baseRev + 1,
+      updatedAt: Number(data?.updatedAt) || Date.now(),
+    };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+/**
+ * Fetch the top-20 leaderboard for signed-in Chat users.
+ * @returns {Promise<Array<{ user_id: string, username: string, display_name: string, avatar_at: number | null, top_wave: number, told: number, updated_at: number, isMe: boolean }> | null>}
+ */
+export async function fetchLeaderboard() {
+  if (!canCloud()) return null;
+  try {
+    const res = await fetch('./api/leaderboard', { credentials: 'include', cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Array.isArray(data?.entries) ? data.entries : [];
+  } catch {
+    return null;
+  }
 }

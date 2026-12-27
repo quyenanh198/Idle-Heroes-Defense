@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs",
-    "test": "node tools/check.mjs && node tools/test-storage.mjs && node tools/test-tools.mjs",
-    "test:quick": "node tools/check.mjs quick && node tools/test-storage.mjs && node tools/test-tools.mjs",
-    "lint": "eslint js tools",
+    "test": "node tools/check.mjs && node tools/test-storage.mjs && node tools/test-tools.mjs && node tools/test-worker.mjs",
+    "test:quick": "node tools/check.mjs quick && node tools/test-storage.mjs && node tools/test-tools.mjs && node tools/test-worker.mjs",
+    "lint": "eslint js tools cloud",
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "build": "node tools/build.mjs"
   },

@@ -206,4 +206,78 @@ dl{display:grid;gap:5px;margin:0}dl>div{display:flex;justify-content:space-betwe
   accent-color: #14564a;
   cursor: pointer;
 }
+.acct-box {
+  background: #fffaebb0;
+  box-shadow: inset 0 0 0 1.5px #dcc592;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+.acct-link {
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: linear-gradient(#14564a, #0a3a31);
+  color: #ffeeb8;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.rank-list {
+  display: grid;
+  gap: 6px;
+  max-height: 52dvh;
+  overflow: auto;
+}
+.rank-row {
+  display: grid;
+  grid-template-columns: 28px 34px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  background: #fffaebb0;
+  box-shadow: inset 0 0 0 1.5px #dcc592;
+  border-radius: 12px;
+  padding: 6px 10px;
+}
+.rank-row.me {
+  background: linear-gradient(#14564a, #0a3a31);
+  color: #ffeeb8;
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.rank-row.me small {
+  color: #dfe4c8;
+}
+.rank-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: #14564a;
+  color: #ffeeb8;
+  font-weight: 900;
+  font-size: 14px;
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+}
+.rank-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 800;
+}
+.rank-score {
+  text-align: right;
+  line-height: 1.2;
+}
+.rank-score small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--soft);
+  font-weight: 700;
+}
 

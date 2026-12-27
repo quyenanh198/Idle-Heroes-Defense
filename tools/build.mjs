@@ -29,6 +29,8 @@ await mkdir(resolve(siteDir, 'art'), { recursive: true });
 await writeFile(resolve(siteDir, 'app.js'), bundleJs);
 await writeFile(resolve(siteDir, 'style.css'), styleCss);
 await writeFile(resolve(siteDir, 'icon.svg'), iconSvg);
+await copyFile(p('manifest.webmanifest'), resolve(siteDir, 'manifest.webmanifest'));
+await copyFile(p('sw.js'), resolve(siteDir, 'sw.js'));
 await writeFile(
   resolve(siteDir, 'index.html'),
   indexHtml.replace('./js/main.js', './app.js'),
@@ -46,6 +48,7 @@ for (const file of artFiles) {
 }
 
 const singleHtml = indexHtml
+  .replace('<link rel="manifest" href="./manifest.webmanifest">\n', '')
   .replace('<link rel="stylesheet" href="./style.css">', () => `<style>\n${styleCss}</style>`)
   .replace('href="./icon.svg"', () => `href="data:image/svg+xml;base64,${iconB64}"`)
   .replace(

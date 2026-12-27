@@ -161,15 +161,27 @@ export function openTell(ctx) {
 }
 
 /**
- * Open the settings dialog (mute, volume sliders, UTF-8 export/import, wipe).
- * @param {{ getState: () => any, onImport: (raw: Record<string, any>) => void, onWipe: () => void, onSave?: () => void }} ctx
+ * Open the settings dialog (account status, mute, volume sliders, UTF-8 export/import, wipe).
+ * @param {{
+ *   getState: () => any,
+ *   onImport: (raw: Record<string, any>) => void,
+ *   onWipe: () => void,
+ *   onSave?: () => void,
+ *   getUser?: () => { id: string, username: string, display_name: string } | null,
+ *   onSync?: () => Promise<void> | void,
+ * }} ctx
  */
 export function openMenu(ctx) {
   const s = ctx.getState();
+  const user = ctx.getUser?.() ?? null;
   const sfxPct = Math.round((s.sfxVol ?? 0.8) * 100);
   const bgmPct = Math.round((s.bgmVol ?? 0.35) * 100);
+  const acctHtml = user
+    ? `<div class="acct-box"><div class="row sp"><span>Tài khoản: <b>${esc(user.display_name || user.username)}</b></span></div><button id="sync-now">Đồng bộ ngay</button></div>`
+    : `<div class="acct-box"><p class="note">Đang chơi chế độ khách (lưu trên máy này).</p><a class="acct-link" href="/">Đăng nhập Chat để lưu đám mây</a></div>`;
   ask(
     `<h2>Cài đặt</h2>` +
+      acctHtml +
       `<button id="snd">${s.mute ? 'Bật âm thanh' : 'Tắt âm thanh'}</button>` +
       `<div class="vol-box">` +
       `<label class="vol-row"><span>Hiệu ứng <b id="sfxval">${sfxPct}%</b></span><input id="sfxvol" type="range" min="0" max="100" value="${sfxPct}"></label>` +
@@ -185,6 +197,14 @@ export function openMenu(ctx) {
 
   const mine = encodeSave(s);
   $('code').value = mine;
+
+  if (user && ctx.onSync) {
+    $('sync-now').addEventListener('click', async () => {
+      put($('sync-now'), 'Đang đồng bộ…');
+      await ctx.onSync?.();
+      if ($('sync-now')) put($('sync-now'), 'Đã đồng bộ');
+    });
+  }
 
   $('snd').addEventListener('click', () => {
     s.mute = !s.mute;
@@ -246,6 +266,84 @@ export function openMenu(ctx) {
     }
     ctx.onWipe();
   });
+}
+
+/**
+ * Show a binary choice dialog for guest-to-account import or cloud save conflict.
+ * @param {{ title: string, text: string, primaryLabel: string, secondaryLabel: string, onPrimary: () => void, onSecondary: () => void }} opts
+ */
+export function openAccountChoice(opts) {
+  ask(
+    `<h2>${esc(opts.title)}</h2>` +
+      `<p class="note" style="text-align:center">${esc(opts.text)}</p>` +
+      `<button class="go" id="acct-primary">${esc(opts.primaryLabel)}</button>` +
+      `<button id="acct-secondary">${esc(opts.secondaryLabel)}</button>`,
+  );
+  $('acct-primary').addEventListener('click', () => {
+    closeDialog();
+    opts.onPrimary();
+  });
+  $('acct-secondary').addEventListener('click', () => {
+    closeDialog();
+    opts.onSecondary();
+  });
+}
+
+/**
+ * Show the top-20 leaderboard for signed-in Chat users, or a login prompt for guests.
+ * @param {{ user: { id: string } | null, fetchLeaderboard: () => Promise<Array<any> | null> }} ctx
+ */
+export async function openLeaderboard(ctx) {
+  if (!ctx.user) {
+    ask(
+      `<h2>Bảng xếp hạng</h2>` +
+        `<p class="note" style="text-align:center">Đăng nhập tài khoản Chat để lưu tiến trình lên đám mây và đua top cùng bạn bè.</p>` +
+        `<a class="acct-link" href="/">Đăng nhập Chat</a>` +
+        `<button class="go" data-close>Đóng</button>`,
+    );
+    return;
+  }
+
+  ask(`<h2>Bảng xếp hạng</h2><p class="note" style="text-align:center">Đang tải…</p><button class="go" data-close>Đóng</button>`);
+  const entries = await ctx.fetchLeaderboard();
+  if (!entries) {
+    ask(
+      `<h2>Bảng xếp hạng</h2>` +
+        `<p class="note" style="text-align:center">Chưa tải được bảng xếp hạng. Hãy thử lại sau.</p>` +
+        `<button class="go" data-close>Đóng</button>`,
+    );
+    return;
+  }
+  const rowsHtml = entries.length
+    ? entries
+        .map((e, idx) => {
+          const name = String(e.display_name || e.username || 'Người chơi');
+          const initial = esc(name.slice(0, 1).toUpperCase());
+          const avatarUrl = `/api/users/${encodeURIComponent(e.user_id)}/avatar${e.avatar_at ? `?t=${encodeURIComponent(e.avatar_at)}` : ''}`;
+          return (
+            `<div class="rank-row${e.isMe ? ' me' : ''}">` +
+            `<b>#${idx + 1}</b>` +
+            `<img class="rank-avatar" src="${avatarUrl}" alt="" data-init="${initial}">` +
+            `<span class="rank-name">${esc(name)}</span>` +
+            `<span class="rank-score"><b>Đợt ${e.top_wave}</b><small>${e.told} lần kể</small></span>` +
+            `</div>`
+          );
+        })
+        .join('')
+    : `<p class="note" style="text-align:center">Chưa có ai trên bảng xếp hạng.</p>`;
+
+  ask(`<h2>Bảng xếp hạng</h2><div class="rank-list">${rowsHtml}</div><button class="go" data-close>Đóng</button>`);
+  ensureDialog()
+    .querySelectorAll('img.rank-avatar')
+    .forEach((node) => {
+      const img = /** @type {HTMLImageElement} */ (node);
+      img.addEventListener('error', () => {
+        const badge = document.createElement('span');
+        badge.className = 'rank-avatar';
+        badge.textContent = img.dataset.init || '?';
+        img.replaceWith(badge);
+      });
+    });
 }
 
 /**
