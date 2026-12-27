@@ -6,10 +6,7 @@ import { $, esc, put, COIN } from './dom.js';
 
 let offerKey = '';
 
-const GIFT = (id) =>
-  ['cu', 'trum', 'banh'].includes(id)
-    ? `<img src="${V.src(`phep-${id}`)}" alt="">`
-    : '<div class="medal"><svg><use href="#i-lotus"/></svg></div>';
+const GIFT = (id) => `<img src="${V.src(`phep-${id}`)}" alt="">`;
 
 export function initGate() {
   $('t-gate').innerHTML =

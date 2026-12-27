@@ -157,6 +157,13 @@ export const FOES = {
   de: { name: 'Dê Húc', hp: 1, speed: 1.3, gold: 1.2, size: 1.05 },
   giap: { name: 'Giáp Rỗng', hp: 2, speed: 0.52, gold: 1.7, size: 1.15, hard: 1 },
   nen: { name: 'Nến Đi Đêm', hp: 0.9, speed: 0.68, gold: 1.2, size: 0.95, ghost: 1 },
+  bang: { name: 'Khối Băng', hp: 2.2, speed: 0.42, gold: 1.8, size: 1.2, hard: 1 },
+  suong: { name: 'Ma Sương', hp: 0.95, speed: 0.66, gold: 1.3, size: 0.95, fly: 1.6, ghost: 1 },
+  keo: { name: 'Kẹo Mút', hp: 1.5, speed: 0.56, gold: 1.4, size: 1.1, split: 'keocon' },
+  keocon: { name: 'Kẹo Nhỏ', hp: 0.45, speed: 0.9, gold: 0.4, size: 0.62 },
+  banhquy: { name: 'Bánh Quy Giáp', hp: 2.4, speed: 0.4, gold: 1.9, size: 1.15, hard: 1 },
+  sao: { name: 'Tinh Linh Sao', hp: 1.1, speed: 0.72, gold: 1.5, size: 0.95, fly: 3.8, ghost: 1 },
+  co: { name: 'Cú Đêm', hp: 1.2, speed: 0.92, gold: 1.4, size: 1.0, fly: 5.0 },
 };
 
 export const PLACES = [
@@ -218,6 +225,43 @@ export const PLACES = [
       trick: 'heal',
       ghost: 1,
       say: 'Ngủ đi. Một trăm năm thôi mà.',
+    },
+  },
+  {
+    id: 'ho',
+    name: 'Hồ Sương Bạc',
+    foes: ['bang', 'suong', 'qua'],
+    boss: {
+      id: 'thuytinh',
+      name: 'Bà Thủy Tinh',
+      trick: 'frost',
+      ghost: 1,
+      say: 'Hồ này soi rõ cả tiếng thở dài.',
+    },
+  },
+  {
+    id: 'keo',
+    name: 'Chợ Đêm Kẹo Ngọt',
+    foes: ['keo', 'banhquy', 'de'],
+    boss: {
+      id: 'keocung',
+      name: 'Vua Kẹo Cứng',
+      trick: 'sweetSplit',
+      call: 'keocon',
+      hard: 1,
+      say: 'Cắn một miếng coi chừng mẻ răng!',
+    },
+  },
+  {
+    id: 'sao',
+    name: 'Đỉnh Sao Rơi',
+    foes: ['sao', 'co', 'giap'],
+    boss: {
+      id: 'dongho',
+      name: 'Thần Đồng Hồ',
+      trick: 'haste',
+      ghost: 1,
+      say: 'Tích tắc… hết giờ rồi đấy.',
     },
   },
 ];
@@ -285,6 +329,15 @@ export const TARGET_MODES = [
   { id: 'strong', name: 'Máu cao' },
   { id: 'boss', name: 'Trùm' },
   { id: 'air', name: 'Bay' },
+];
+
+export const RELICS = [
+  { id: 'vong50', name: 'Chuông Lâu Đài', need: 'Đạt đợt 50', text: '+15% sát thương toàn đội', at: (s) => s.top >= 51 },
+  { id: 'vong80', name: 'Vương Miện Sao', need: 'Đạt đợt 80', text: '+20% trang sách khi kể lại', at: (s) => s.top >= 81 },
+  { id: 'sat5k', name: 'Rìu Cổ', need: 'Hạ 5.000 quái', text: 'Chí mạng 3x → 3,3x', at: (s) => s.kills >= 5000 },
+  { id: 'ke5', name: 'Dấu Mực Vàng', need: 'Kể lại 5 lần', text: 'Vàng đầu lượt kể lại +5%', at: (s) => s.told >= 5 },
+  { id: 'bo20', name: 'Lọ Bọ Sáng', need: 'Bắt 20 bọ vàng', text: 'Bọ cánh vàng xuất hiện nhanh hơn 20%', at: (s) => s.bugs >= 20 },
+  { id: 'ruong10', name: 'Chìa Khóa Cổ', need: 'Mở 10 rương', text: '+15% vàng từ rương & offline', at: (s) => (s.chestsOpened || 0) >= 10 },
 ];
 
 // First wave from which the tale can be told again.

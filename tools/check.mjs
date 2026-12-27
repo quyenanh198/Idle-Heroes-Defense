@@ -1,7 +1,8 @@
 // npm test: rules that must hold, then a bot that plays for hours in seconds and reports the pace.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { HEROES, BOONS, PLACES, FOES, TASKS, MAX_LEVEL, foeGold, short } from '../js/data.js';
+import { HEROES, BOONS, PLACES, FOES, TASKS, RELICS, MAX_LEVEL, foeGold, short } from '../js/data.js';
 import * as G from '../js/sim.js';
 
 let passed = 0;
@@ -512,6 +513,79 @@ ok('resist flag emitted on mismatched damage type', () => {
   const hits = b.ev.filter((e) => e.k === 'hit');
   assert.equal(hits[0]?.resist, true);
   assert.equal(hits[1]?.resist, true);
+});
+
+// ---------- Phase 3 checks ----------
+
+ok('8 lands exist and all foe, boss, and boon art files exist on disk', () => {
+  assert.equal(PLACES.length, 8);
+  assert.equal(RELICS.length, 6);
+  for (const p of PLACES) {
+    for (const f of p.foes) {
+      assert(FOES[f], `missing foe definition ${f}`);
+      assert(existsSync(`art/${f}.webp`), `missing foe art art/${f}.webp`);
+    }
+    assert(existsSync(`art/${p.boss.id}.webp`), `missing boss art art/${p.boss.id}.webp`);
+  }
+  for (const b of BOONS) {
+    assert(existsSync(`art/phep-${b.id}.webp`), `missing boon art art/phep-${b.id}.webp`);
+  }
+});
+
+ok('new boss tricks (frost, haste, and sweet split) work cleanly', () => {
+  for (const wave of [60, 70, 80]) {
+    const s = G.fresh();
+    s.wave = s.best = s.top = wave;
+    s.gate = 120;
+    const b = G.begin(s);
+    for (let i = 0; i < 30 * 18; i++) G.step(s, b, 1 / 30);
+    assert(Number.isFinite(b.gate));
+    if (wave === 60) assert(b.chill > 0 || b.chillUsed, 'expected frost trick on wave 60');
+    if (wave === 80) assert(b.foeHaste > 0 || b.hasteUsed, 'expected haste trick on wave 80');
+  }
+});
+
+ok('6 permanent Relics unlock, apply bonuses and survive tell()', () => {
+  const s = G.fresh();
+  const baseDmg = G.damage(s, G.hero('noi'));
+  s.top = 81;
+  s.best = 40;
+  s.kills = 5000;
+  s.told = 5;
+  s.bugs = 20;
+  s.chestsOpened = 10;
+  const basePagesNoRelic = G.pagesNow({ ...s, relics: {} });
+  G.checkRelics(s);
+  for (const r of RELICS) assert.equal(s.relics[r.id], true, `expected relic ${r.id} unlocked`);
+  assert(G.damage(s, G.hero('noi')) > baseDmg * 1.14, 'vong50 should boost damage +15%');
+  assert(G.pagesNow(s) > basePagesNoRelic, 'vong80 should boost pagesNow +20%');
+
+  const beforeChest = s.gold;
+  s.chests = 1;
+  const withoutRelic = { ...s, relics: {}, gold: 0, chests: 1 };
+  const rNo = G.openChests(withoutRelic, 1);
+  const rWith = G.openChests(s, 1);
+  assert(rWith.gold > rNo.gold, 'ruong10 should boost chest gold');
+  assert(s.gold > beforeChest);
+
+  G.tell(s);
+  for (const r of RELICS) assert.equal(s.relics[r.id], true, `relic ${r.id} must survive tell()`);
+});
+
+ok('infinite repeating tasks continue after 23 story tasks', () => {
+  const s = G.fresh();
+  s.task = TASKS.length;
+  for (let i = 0; i < 4; i++) {
+    const t = G.taskState(s);
+    assert(t && t.text && t.need > 0 && t.gold > 0, `expected repeating task at index ${s.task}`);
+    s.kills += 100000;
+    s.best += 100;
+    s.casts += 10000;
+    s.bugs += 1000;
+    s.chestsOpened += 1000;
+    const claimed = G.claimTask(s);
+    assert(claimed > 0, `expected repeating task ${s.task} claimable`);
+  }
 });
 
 // ---------- the pace: a player who looks in every few seconds and buys the best value ----------

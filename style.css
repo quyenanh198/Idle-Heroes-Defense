@@ -148,4 +148,37 @@ dl{display:grid;gap:5px;margin:0}dl>div{display:flex;justify-content:space-betwe
   min-height: 44px;
   padding: 0 6px;
 }
-
+.relic-list {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+.relic {
+  background: linear-gradient(#14564a, #0a3a31);
+  color: #ffeeb8;
+  border-radius: 12px;
+  padding: 8px 10px;
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+  display: grid;
+  gap: 2px;
+}
+.relic b {
+  font-size: 13.5px;
+  line-height: 1.2;
+}
+.relic small {
+  font-size: 11.5px;
+  color: #dfe4c8;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.relic.locked {
+  background: #fffaebb0;
+  color: var(--soft);
+  box-shadow: inset 0 0 0 1.5px #dcc592;
+  opacity: 0.78;
+}
+.relic.locked small {
+  color: var(--soft);
+}

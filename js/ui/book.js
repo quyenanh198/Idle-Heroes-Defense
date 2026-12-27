@@ -1,10 +1,11 @@
-// Story / prestige tab: reset panel, permanent page talents, and stats.
-import { TALENTS, TELL_AT, short } from '../data.js';
+// Story / prestige tab: reset panel, permanent page talents, permanent relics, and stats.
+import { TALENTS, RELICS, TELL_AT, short } from '../data.js';
 import * as G from '../sim.js';
 import { $, esc, put, PAGE } from './dom.js';
 
 /** @type {Record<string, any>} */
 const tal = {};
+let lastRelicKey = '';
 
 export function initBook() {
   $('t-book').innerHTML =
@@ -13,6 +14,7 @@ export function initBook() {
     `<button class="go" id="tell"></button></div>` +
     `<div class="row sp mt"><h3>Trang sách</h3><span class="row" style="font-weight:900">${PAGE.replace('<svg>', '<svg width="20" height="20">')}<b id="havepages"></b></span></div>` +
     `<div id="talents"></div>` +
+    `<h3 class="mt">Cổ vật vĩnh viễn</h3><div class="relic-list" id="relics"></div>` +
     `<h3 class="mt">Tới giờ</h3><dl id="stats" style="margin-top:6px"></dl>`;
 
   for (const t of TALENTS) {
@@ -28,7 +30,7 @@ export function initBook() {
 }
 
 /**
- * Render prestige button, talents, and run statistics.
+ * Render prestige button, talents, permanent relics, and run statistics.
  * @param {any} s
  */
 export function renderBook(s) {
@@ -46,11 +48,21 @@ export function renderBook(s) {
     q.buy.disabled = lv >= t.max || s.pages < c;
   }
 
+  const relicKey = RELICS.map((r) => (s.relics?.[r.id] ? '1' : '0')).join('');
+  if (relicKey !== lastRelicKey) {
+    lastRelicKey = relicKey;
+    $('relics').innerHTML = RELICS.map((r) => {
+      const own = !!s.relics?.[r.id];
+      return `<div class="relic${own ? '' : ' locked'}"><b>${esc(r.name)}</b><small>${esc(own ? r.text : r.need)}</small></div>`;
+    }).join('');
+  }
+
   const offlinePerHour = G.offlineRate(s) * 3600 * (0.5 + 0.1 * (s.talents.ngu || 0));
   const rows = [
     ['Xa nhất', `đợt ${s.top}`],
     ['Quái đã hạ', short(s.kills)],
     ['Bọ cánh vàng', s.bugs],
+    ['Rương đã mở', s.chestsOpened || 0],
     ['Số lần kể lại', s.told],
     ['Vàng khi vắng mặt', `${short(offlinePerHour)} mỗi giờ`],
   ];

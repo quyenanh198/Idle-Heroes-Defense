@@ -85,7 +85,8 @@ function openChestBatch(how) {
   const r = G.openChests(s, qty);
   if (!r.opened) return;
   A.play('gift');
-  toast(`Mở ${r.opened} rương: +${short(r.gold)} vàng & +${r.buffAdded}s tăng lực`);
+  const relicNote = r.newRelics?.length ? ` • Cổ vật: ${r.newRelics.map((x) => x.name).join(', ')}` : '';
+  toast(`Mở ${r.opened} rương: +${short(r.gold)} vàng & +${r.buffAdded}s tăng lực${relicNote}`);
   save();
   refresh(true);
 }
@@ -303,6 +304,9 @@ function frame(now) {
         } else if (ev.k === 'star') {
           const h = G.hero(ev.id);
           if (h) toast(`${h.name} mạnh gấp đôi!`);
+        } else if (ev.k === 'relic') {
+          A.play('gift');
+          toast(`Mở khoá cổ vật: ${ev.name}`);
         }
       }
       V.hear(s, b);

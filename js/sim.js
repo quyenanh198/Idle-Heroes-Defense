@@ -10,6 +10,7 @@ import {
   BOONS,
   TALENTS,
   TASKS,
+  RELICS,
   SYNERGIES,
   TARGET_MODES,
   TELL_AT,
@@ -111,7 +112,7 @@ export function revive(raw) {
     whole(k, 0);
   }
   for (const k of ['wave', 'best', 'top', 'gate']) whole(k, 1, MAX_LEVEL);
-  whole('task', 0, TASKS.length);
+  whole('task', 0);
   whole('chests', 0, MAX_CHESTS);
   num('chestBuff', 0, MAX_CHEST_BUFF);
   num('sfxVol', 0, 1);
@@ -138,8 +139,9 @@ export function revive(raw) {
     if (v > 0) s.talents[t.id] = Math.min(v, t.max);
   }
   if (src.relics && typeof src.relics === 'object' && !Array.isArray(src.relics)) {
+    const validRelics = new Set(RELICS.map((r) => r.id));
     for (const [k, v] of Object.entries(src.relics)) {
-      if (v) s.relics[k] = true;
+      if (v && validRelics.has(k)) s.relics[k] = true;
     }
   }
 
@@ -162,7 +164,28 @@ export function revive(raw) {
   else if (src.speed === 2 || (src.speed === 5 && s.told < 1)) s.speed = 2;
   else s.speed = 1;
   s.autoSpeedReturn = s.told >= 1 && s.speed === 5 && !!src.autoSpeedReturn;
+  checkRelics(s);
   return s;
+}
+
+// ---------- relics ----------
+
+/**
+ * Unlock any newly earned permanent relics and emit a `relic` event if `b` is provided.
+ * @param {any} s
+ * @param {any} [b]
+ */
+export function checkRelics(s, b) {
+  s.relics ||= {};
+  const unlocked = [];
+  for (const r of RELICS) {
+    if (!s.relics[r.id] && r.at(s)) {
+      s.relics[r.id] = true;
+      unlocked.push(r);
+      if (b?.ev) b.ev.push({ k: 'relic', id: r.id, name: r.name });
+    }
+  }
+  return unlocked;
 }
 
 // ---------- synergies ----------
@@ -199,7 +222,8 @@ export const power = (h, lv) => h.dmg * lv * 2 ** stars(lv);
 export function damage(s, h, lv = s.levels[h.id]) {
   const synMul = h.magic ? (hasSyn(s, 'phap') ? 1.12 : 1) : hasSyn(s, 'thep') ? 1.12 : 1;
   const chestMul = s.chestBuff > 0 ? 1.5 : 1;
-  return power(h, lv) * (1 + 0.35 * boon(s, 'sac')) * 1.3 ** talent(s, 'suc') * synMul * chestMul;
+  const relicMul = s.relics?.vong50 ? 1.15 : 1;
+  return power(h, lv) * (1 + 0.35 * boon(s, 'sac')) * 1.3 ** talent(s, 'suc') * synMul * chestMul * relicMul;
 }
 
 export function pace(s, h) {
@@ -263,7 +287,8 @@ export function most(cost, gold, maxN = MAX_LEVEL) {
   return best;
 }
 
-export const pagesNow = (s) => (s.best < TELL_AT ? 0 : Math.floor(((s.best - 20) / 4.5) ** 1.55));
+export const pagesNow = (s) =>
+  s.best < TELL_AT ? 0 : Math.floor(((s.best - 20) / 4.5) ** 1.55 * (s.relics?.vong80 ? 1.2 : 1));
 export const awayHours = (s) => 8 + talent(s, 'ngu');
 
 export function offlineRate(s) {
@@ -315,9 +340,10 @@ export function away(s, now = Date.now()) {
 
   const passiveGold = Math.floor(baseRate * remSec * (0.5 + 0.1 * talent(s, 'ngu')));
   const chests = Math.min(awayHours(s), Math.floor(sec / 3600));
+  const relicMul = s.relics?.ruong10 ? 1.15 : 1;
   return {
     sec,
-    gold: Math.floor(pushGold) + passiveGold,
+    gold: Math.floor((Math.floor(pushGold) + passiveGold) * relicMul),
     pushed,
     fromWave: s.wave,
     toWave: curWave,
@@ -344,13 +370,15 @@ export function applyAway(s, reward) {
 export function openChests(s, count = 1) {
   const n = Math.min(s.chests || 0, Math.max(0, Math.floor(count)));
   if (n <= 0) return { opened: 0, gold: 0, buffAdded: 0 };
-  const gold = Math.ceil(35 * foeGold(s.best) * goldMul(s) * n);
+  const relicMul = s.relics?.ruong10 ? 1.15 : 1;
+  const gold = Math.ceil(35 * foeGold(s.best) * goldMul(s) * relicMul * n);
   const prevBuff = s.chestBuff || 0;
   s.chests -= n;
   s.chestsOpened = (s.chestsOpened || 0) + n;
   s.gold += gold;
   s.chestBuff = Math.min(MAX_CHEST_BUFF, prevBuff + 60 * n);
-  return { opened: n, gold, buffAdded: s.chestBuff - prevBuff };
+  const newRelics = checkRelics(s);
+  return { opened: n, gold, buffAdded: s.chestBuff - prevBuff, newRelics };
 }
 
 /**
@@ -451,11 +479,12 @@ export function tell(s) {
   const p = pagesNow(s);
   if (!p) return 0;
   const start = 1 + 5 * talent(s, 'dau');
+  const startGoldMul = s.relics?.ke5 ? 1.05 : 1;
   Object.assign(s, {
     pages: s.pages + p,
     pagesAll: s.pagesAll + p,
     told: s.told + 1,
-    gold: Math.floor(foeGold(start) * (start > 1 ? 160 : 0)),
+    gold: Math.floor(foeGold(start) * (start > 1 ? 160 : 0) * startGoldMul),
     wave: start,
     best: start,
     gate: 1 + Math.floor(start / 3),
@@ -466,18 +495,50 @@ export function tell(s) {
     autoSpeedReturn: true,
   });
   for (const k in s.levels) s.levels[k] = 1;
+  checkRelics(s);
   return p;
 }
 
 export function taskState(s) {
   const t = TASKS[s.task];
-  if (!t) return null;
-  const [have, need] = t.at(s);
+  if (t) {
+    const [have, need] = t.at(s);
+    return {
+      text: t.text,
+      have: Math.min(have, need),
+      need,
+      gold: Math.ceil(foeGold(s.best) * goldMul(s) * 45),
+      done: have >= need,
+    };
+  }
+  const extra = s.task - TASKS.length;
+  const round = Math.floor(extra / 4) + 1;
+  const kind = extra % 4;
+  let text;
+  let have;
+  let need;
+  if (kind === 0) {
+    text = `Hạ quái (vòng ${round})`;
+    have = s.kills;
+    need = 1200 + round * 400;
+  } else if (kind === 1) {
+    text = `Chinh phục đợt mới (vòng ${round})`;
+    have = s.best;
+    need = 40 + round * 10;
+  } else if (kind === 2) {
+    text = `Dùng phép thuật (vòng ${round})`;
+    have = s.casts;
+    need = 200 + round * 80;
+  } else {
+    text = `Bắt bọ & mở rương (vòng ${round})`;
+    have = s.bugs + (s.chestsOpened || 0);
+    need = 10 + round * 5;
+  }
   return {
-    text: t.text,
+    text,
     have: Math.min(have, need),
     need,
-    gold: Math.ceil(foeGold(s.best) * goldMul(s) * 45),
+    gold: Math.ceil(foeGold(s.best) * goldMul(s) * 55),
     done: have >= need,
   };
 }
@@ -506,6 +567,10 @@ export function begin(s) {
     rain: 0,
     stop: 0,
     fence: 0,
+    chill: 0,
+    foeHaste: 0,
+    chillUsed: false,
+    hasteUsed: false,
     loaf: null,
     dive: null,
     bolt: 8,
@@ -513,7 +578,7 @@ export function begin(s) {
     pause: 1,
     id: 1,
     bug: null,
-    bugIn: 40,
+    bugIn: 40 * (s.relics?.bo20 ? 0.8 : 1),
     rush: 0,
     earned: 0,
     clock: 0,
@@ -605,7 +670,7 @@ export function hurt(s, b, f, d, how = {}) {
 
   let crit = false;
   if (!how.dot && b.rnd() < 0.05 + 0.08 * boon(s, 'cu')) {
-    d *= 3;
+    d *= s.relics?.sat5k ? 3.3 : 3;
     crit = true;
   }
 
@@ -697,6 +762,7 @@ export function tapBug(s, b) {
   if (!b.bug) return null;
   b.bug = null;
   s.bugs++;
+  checkRelics(s, b);
   const g = foeGold(s.best) * goldMul(s) * 28;
   if (s.bugs % 3 === 0) {
     b.rush = 20;
@@ -921,7 +987,7 @@ function roll() {
   return (seed >>> 0) / 4294967296;
 }
 
-function tickBug(b, dt) {
+function tickBug(s, b, dt) {
   if (b.bug) {
     b.bug.t += dt;
     b.bug.x -= dt * 1.2;
@@ -929,7 +995,7 @@ function tickBug(b, dt) {
     if (b.bug.x < -2) b.bug = null;
   } else if ((b.bugIn -= dt) <= 0) {
     b.bug = { x: 15, y: 8.6, t: 0 };
-    b.bugIn = 55 + b.rnd() * 45;
+    b.bugIn = (55 + b.rnd() * 45) * (s.relics?.bo20 ? 0.8 : 1);
   }
 }
 
@@ -939,7 +1005,7 @@ export function step(s, b, dt) {
 
   if (b.fallen > 0) {
     for (const k in b.ready) if (b.ready[k] > 0) b.ready[k] = Math.max(0, b.ready[k] - dt);
-    tickBug(b, dt);
+    tickBug(s, b, dt);
     b.fallen -= dt;
     if (b.fallen <= 0) {
       b.foes = [];
@@ -956,9 +1022,10 @@ export function step(s, b, dt) {
   if (b.autoUpT >= 0.5) {
     b.autoUpT = 0;
     autoUpgradeTick(s, b);
+    checkRelics(s, b);
   }
 
-  for (const k of ['shield', 'rain', 'stop', 'fence', 'rush']) {
+  for (const k of ['shield', 'rain', 'stop', 'fence', 'rush', 'chill', 'foeHaste']) {
     if (b[k] > 0) b[k] -= dt;
   }
   for (const k in b.ready) {
@@ -985,10 +1052,11 @@ export function step(s, b, dt) {
     }
   }
 
-  tickBug(b, dt);
+  tickBug(s, b, dt);
 
   // heroes
   const quick = b.rush > 0 ? 2 : 1;
+  const chillMul = b.chill > 0 ? 0.75 : 1;
   const hasSeen = seen(b).length > 0;
   s.team.forEach((id, i) => {
     b.swing[i] += dt;
@@ -997,7 +1065,7 @@ export function step(s, b, dt) {
     if (s.auto && b.ready[id] <= 0 && hasSeen) {
       if (id !== 'noi' || b.gate < gateMax(s) * 0.7) cast(s, b, id);
     }
-    if ((b.cool[i] -= dt * quick) <= 0) {
+    if ((b.cool[i] -= dt * quick * chillMul) <= 0) {
       if (strike(s, b, i, h)) {
         b.cool[i] = pace(s, h);
         if (boon(s, 'doi') && b.rnd() < 0.12 * boon(s, 'doi')) strike(s, b, i, h, true);
@@ -1099,7 +1167,8 @@ export function step(s, b, dt) {
     if (b.stop > 0) continue;
 
     f.t += dt;
-    let v = f.speed * slowAll * (f.slow > 0 ? 0.5 : 1) * (b.rain > 0 ? 0.6 : 1) * (f.root > 0 ? 0 : 1);
+    const hasteMul = b.foeHaste > 0 ? 1.35 : 1;
+    let v = f.speed * slowAll * hasteMul * (f.slow > 0 ? 0.5 : 1) * (b.rain > 0 ? 0.6 : 1) * (f.root > 0 ? 0 : 1);
     if (b.fence > 0 && !f.y && f.x > b.fenceX && f.x - v * dt <= b.fenceX + 0.3) {
       v = 0;
       hurt(s, b, f, b.fenceD * dt, { dot: 1 });
@@ -1124,15 +1193,24 @@ export function step(s, b, dt) {
       const k = f.boss.trick;
       f.trick = k === 'shell' ? 9 : 6.5;
       f.trickT = b.t;
-      if (k === 'call') {
+      if (k === 'call' || k === 'sweetSplit') {
+        const spawnType = f.boss.call || 'keocon';
         for (let i = 0; i < 3; i++) {
-          const c = spawn(s, b, f.boss.call, f.x + 0.7 + i * 0.6);
+          const c = spawn(s, b, spawnType, f.x + 0.7 + i * 0.6);
           c.extra = true;
           c.gold *= 0.3;
         }
       }
       if (k === 'shell') f.shell = 3;
       if (k === 'heal') f.hp = Math.min(f.max, f.hp + f.max * 0.06);
+      if (k === 'frost') {
+        b.chill = 3;
+        b.chillUsed = true;
+      }
+      if (k === 'haste') {
+        b.foeHaste = 3;
+        b.hasteUsed = true;
+      }
       if (k === 'hurl') {
         b.ev.push({ k: 'hurl', x: f.x, y: 3 });
         gateHit(s, b, f.hit * 1.6);
@@ -1156,6 +1234,7 @@ export function step(s, b, dt) {
       }
     }
     s.top = Math.max(s.top, s.best);
+    checkRelics(s, b);
     if (s.autoSpeedReturn && s.wave >= s.top) {
       s.speed = 2;
       s.autoSpeedReturn = false;

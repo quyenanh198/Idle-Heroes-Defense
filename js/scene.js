@@ -33,6 +33,16 @@ const TALL = {
   rua: 72,
   ongda: 76,
   mo: 80,
+  bang: 70,
+  suong: 72,
+  thuytinh: 82,
+  keo: 66,
+  keocon: 52,
+  banhquy: 72,
+  keocung: 82,
+  sao: 68,
+  co: 62,
+  dongho: 84,
 };
 // Already painted facing the gate.
 const LEFT = { nam: 1, vuanam: 1, bi: 1, bicon: 1 };
@@ -61,13 +71,14 @@ export const load = () =>
       'nen-dong',
       'thanh',
       ...HEROES.map((h) => h.id),
-      ...Object.keys(TALL).filter((x) => x !== 'bicon'),
+      ...Object.keys(TALL).filter((x) => x !== 'bicon' && x !== 'keocon'),
       'la-lon',
     ].map(async (n) => {
       PIC[n] = await get(n).catch(() => get(n));
     }),
   ).then(() => {
     PIC.bicon = PIC.bi;
+    PIC.keocon = PIC.keo;
   });
 
 let cv;
@@ -111,10 +122,17 @@ export function toWorld(cx, cy) {
   return [((cx - r.left) / Z - DX - 64) / U, (ROAD - (cy - r.top) / Z + DY) / U];
 }
 
-// ---------- five lands out of two paintings ----------
+// ---------- eight lands out of two paintings ----------
 
 const forts = {};
-const TINT = { dam: '#8c9cd0', gai: '#c09ac0', nui: '#dce8f4' };
+const TINT = {
+  dam: '#8c9cd0',
+  gai: '#c09ac0',
+  nui: '#dce8f4',
+  ho: '#b8e0f0',
+  keo: '#f2b8d8',
+  sao: '#9098d8',
+};
 
 function fort(id) {
   if (!TINT[id]) return PIC.thanh;
@@ -162,7 +180,7 @@ function land(id) {
     k.globalCompositeOperation = 'source-over';
   };
 
-  k.drawImage(PIC[id === 'rung' || id === 'dam' ? 'nen-rung' : 'nen-dong'], 0, 0, PW, PH);
+  k.drawImage(PIC[id === 'rung' || id === 'dam' || id === 'ho' ? 'nen-rung' : 'nen-dong'], 0, 0, PW, PH);
   if (id === 'dam') {
     wash('color', '#3a62a8', 0.55);
     wash('multiply', '#7c98d8');
@@ -185,11 +203,28 @@ function land(id) {
     wash('color', '#7a4a9a', 0.5);
     wash('multiply', down([0, '#8a6ab8'], [0.55, '#c88aa8'], [1, '#7a5a90']));
   }
+  if (id === 'ho') {
+    wash('color', '#6ec4dc', 0.62);
+    wash('multiply', down([0, '#a4d8ec'], [0.65, '#c8eef6'], [1, '#7ab8cc']));
+    glow(290, 120, 140, '#e8fbff');
+  }
+  if (id === 'keo') {
+    wash('color', '#e87ab0', 0.42);
+    wash('multiply', down([0, '#d898c8'], [0.55, '#ffe0c0'], [1, '#c88ab0']));
+    glow(250, 145, 130, '#ffe0b0');
+    glow(340, 210, 90, '#ffb8d8');
+  }
+  if (id === 'sao') {
+    wash('color', '#2d3b8a', 0.68);
+    wash('multiply', down([0, '#4a5a9c'], [0.55, '#7264b0'], [1, '#363c6e']));
+    glow(275, 108, 150, '#ffd878');
+    el(k, 275, 108, 18, 18, '#fff7d0');
+  }
 
   k.drawImage(fort(id), 0, 45, 230, 332.5);
-  if (id === 'dam' || id === 'gai') {
-    glow(52, 172, 60, '#ffb040');
-    glow(207, 303, 60, '#ffb040');
+  if (id === 'dam' || id === 'gai' || id === 'keo' || id === 'sao') {
+    glow(52, 172, 60, id === 'sao' ? '#ffe070' : '#ffb040');
+    glow(207, 303, 60, id === 'sao' ? '#ffe070' : '#ffb040');
   }
   return c;
 }
@@ -239,6 +274,16 @@ const COLORS = {
   de: ['#efe6d2', '#b08a58'],
   giap: ['#6d7a82', PALE, '#5a3a5e'],
   nen: ['#efe2c2', '#ffe08a', SUN],
+  bang: ['#9ad8f0', '#e8faff', '#4c8cb0'],
+  suong: ['#b8e8f2', '#e2f8ff', '#7cb0c4'],
+  thuytinh: ['#c4f0ff', '#a89cf0', '#fff'],
+  keo: ['#ff88b8', '#ffe066', '#fff'],
+  keocon: ['#ff9ac2', '#ffe888'],
+  banhquy: ['#d49a56', '#8a5428', '#ffe6b8'],
+  keocung: ['#ff5a8a', '#ffd23e', '#fff'],
+  sao: ['#ffe46a', '#fff8d0', '#88a0ff'],
+  co: ['#6e5888', '#d8c4a0', '#ffe088'],
+  dongho: ['#f0c050', '#6a5898', '#fff4cc'],
 };
 
 const midY = (f, k = 0.55) => lane(f.z) - f.y * U - (TALL[f.type] || TALL.nam) * f.size * k;
@@ -882,16 +927,49 @@ export function draw(s, b, simDt, realDt = simDt) {
     }
   }
 
-  if (id === 'nui') {
-    for (let i = 0; i < 54; i++) {
+  if (b.chill > 0) {
+    g.globalAlpha = Math.min(1, b.chill) * 0.2;
+    g.fillStyle = '#9be8ff';
+    g.fillRect(-DX, T, R + DX + 4, B - T);
+    g.globalAlpha = 1;
+  }
+
+  if (id === 'nui' || id === 'ho') {
+    for (let i = 0; i < (id === 'ho' ? 38 : 54); i++) {
       el(
         g,
         (i * 53 + Math.sin(t + i) * 10 + 900) % R,
-        T + ((i * 37 + t * 24) % (B - T)),
-        1.2 + (i % 3) * 0.5,
-        1.2 + (i % 3) * 0.5,
-        '#fff',
+        T + ((i * 37 + t * (id === 'ho' ? 14 : 24)) % (B - T)),
+        1.2 + (i % 3) * (id === 'ho' ? 0.9 : 0.5),
+        1.2 + (i % 3) * (id === 'ho' ? 0.9 : 0.5),
+        id === 'ho' ? '#e4f8ffbb' : '#fff',
       );
+    }
+  }
+
+  if (id === 'keo') {
+    for (let i = 0; i < 12; i++) {
+      const x = (i * 89 + Math.sin(t * 0.6 + i) * 20 + 900) % R;
+      const y = T + ((i * 59 + t * 9) % (B - T));
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.45 + 0.25 * Math.sin(t * 2 + i);
+      el(g, x, y, 4.5, 4.5, i % 2 ? '#ff9ac8' : '#ffe27a');
+      g.restore();
+    }
+  }
+
+  if (id === 'sao') {
+    for (let i = 0; i < 20; i++) {
+      const q = (t * (0.25 + (i % 4) * 0.08) + i * 0.31) % 1;
+      const x = ((i * 73 + 900) % R) - q * 40;
+      const y = T + q * (B - T) * 0.78;
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = (1 - q) * 0.75;
+      if (i % 5 === 0) line(g, '#fff2b0', 1.6, x, y, x + 16, y - 9);
+      el(g, x, y, 2.2, 2.2, '#fff8c8');
+      g.restore();
     }
   }
 
