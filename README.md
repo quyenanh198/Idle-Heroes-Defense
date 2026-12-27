@@ -1,33 +1,40 @@
-# Idle Heroes Defense
+# Cổng Cổ Tích
 
-Playable responsive tower-defense webgame prototype using Canvas 2D and ES modules.
+Game thủ thành nhàn rỗi trên trình duyệt. Tám người bạn cổ tích đứng trên tường thành, tự đánh quái đi tới cổng. Người chơi nâng cấp, bấm chiêu, chọn phép màu và kể lại câu chuyện để mạnh hơn.
 
-## Run
+Luật chơi và âm thanh viết bằng JavaScript thuần, không thư viện. Hình nền, toà thành và bốn anh hùng đầu cắt từ tranh mẫu của chủ repo; các nhân vật còn lại vẽ bằng mã rồi xuất ra ảnh.
 
-```bash
-npm run dev
-```
+## Chạy
 
-Open `http://localhost:4173`.
+Cần Node 20 trở lên.
 
-## Gameplay
+    npm start        # http://localhost:4173
+    npm test         # 13 kiểm tra luật, rồi một bot chơi 6 giờ để đo nhịp độ
+    npm run build    # gói cả game vào một tệp: dist/cong-co-tich.html
 
-- Start waves and defend the gate.
-- Heroes automatically target enemies in range.
-- Select a hero to inspect and upgrade it.
-- Use Meteor and Divine Shield abilities.
-- Pause or change simulation speed.
-- Progress is saved in `localStorage`.
+`npm test quick` bỏ qua phần bot. Trang tĩnh: chỉ cần phục vụ `index.html`, `style.css`, `icon.svg`, `js/` và `art/`.
 
-## Structure
+## Cách chơi
 
-```text
-assets/
-  css/       Responsive HUD and game layout
-  icons/     Standalone SVG interface assets
-  js/        Configuration, entities, game loop
-index.html   Game shell
-server.mjs   Dependency-free local server
-```
+- Anh hùng tự đánh. Chạm vào quái để ném táo, chạm bọ cánh vàng để lấy quà.
+- Mỗi anh hùng có một chiêu. Để "Tự dùng" hoặc tự bấm (phím 1 đến 5).
+- Đòn thường yếu với ốc, đá, áo giáp. Phép yếu với ma, nến và Chúa Mơ.
+- Đợt thứ 10, 20, 30... có trùm. Hạ trùm thì chọn một trong ba phép màu.
+- Từ đợt 30 có thể kể lại câu chuyện để đổi lấy trang sách, mạnh lên vĩnh viễn.
+- Vắng mặt vẫn nhặt vàng, tối đa 8 giờ (nâng thêm được).
 
-This first slice intentionally excludes accounts, multiplayer, backend persistence, audio, and a full content pipeline.
+Tiến trình lưu trong trình duyệt. Muốn sang máy khác thì chép mã trong Cài đặt.
+
+## Mã nguồn
+
+| Tệp | Việc |
+| --- | --- |
+| `js/data.js` | Số liệu: anh hùng, quái, vùng đất, phép màu, nhiệm vụ |
+| `js/sim.js` | Luật chơi, không đụng tới màn hình |
+| `art/` | Ảnh cảnh nền, nhân vật, phép màu. Thay ảnh cùng tên là đổi hình trong game |
+| `js/art.js` | Nét vẽ cho đạn và hiệu ứng |
+| `tools/ve/` | Mã vẽ gốc của các nhân vật chưa có tranh |
+| `js/scene.js` | Dựng cảnh, nhân vật, hiệu ứng |
+| `js/sound.js` | Âm thanh |
+| `js/main.js` | Lưu, giao diện, vòng lặp |
+| `tools/` | Máy chủ thử, kiểm tra, đóng gói |
